@@ -1,7 +1,7 @@
 // Atmosfera estàndard amb desviació de temperatura (dISA), QNH i humitat.
 export const G = 9.80665, INHG = 3386.39, KT = 0.514444, MPH = 0.44704, FT = 0.3048;
 export function atmosphere(alt, { dT = 0, qnh = 101325, rh = 0.5 } = {}, out = {}) {
-  const h = Math.max(-300, Math.min(14000, alt));
+  const h = Math.max(-300, Math.min(20000, alt));
   const isa = Math.max(216.65, 288.15 - 0.0065 * h);
   let p = qnh * (Math.min(1.02, 1 - 2.25577e-5 * Math.min(h, 11000))) ** 5.25588;
   if (h > 11000) p *= Math.exp(-(h - 11000) / 6341.6);

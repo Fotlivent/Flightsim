@@ -14,23 +14,25 @@ for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
 }
 const TAIL = [-1, 1].map(s => ({ s, x: s * 1.05, y: 0.32, z: 5.05, S: 1.95 }));
 const FIN = { x: 0, y: 0.95, z: 5.35, S: 1.95 };
+// y0 = alçada amb el tren replegat
 const GEAR = [
-  { x: -1.82, y: -1.98, z: -0.82, k: 175e3, c: 15e3, main: 1 },
-  { x: 1.82, y: -1.98, z: -0.82, k: 175e3, c: 15e3, main: 1 },
-  { x: 0, y: -0.86, z: 4.72, k: 90e3, c: 7e3, main: 0 },
+  { x: -1.82, y: -1.98, y0: -0.9, z: -0.82, k: 175e3, c: 15e3, main: 1 },
+  { x: 1.82, y: -1.98, y0: -0.9, z: -0.82, k: 175e3, c: 15e3, main: 1 },
+  { x: 0, y: -0.86, y0: -0.628, z: 4.72, k: 90e3, c: 7e3, main: 0 },
 ];
 export const GEAR_POINTS = GEAR;
-const HULL = [[-5.6, -0.05, 0.2], [5.6, -0.05, 0.2], [0, -0.3, -3.25], [0, -1.02, 0.6], [0, -0.35, 5.2], [0, 1.85, 5.4], [0, 1.0, 0.4], [0, -1.55, -3.0]];
+const HULL = [[-5.6, -0.05, 0.2], [5.6, -0.05, 0.2], [0, -0.3, -3.25], [0, -1.02, 0.6], [0, -0.35, 5.2], [0, 1.85, 5.4], [0, 1.0, 0.4], [0, -1.55, -3.0, 'prop']];
 
 export class Aircraft {
   constructor() {
+    this.type = 'p51'; this.gears = GEAR; this.hull = HULL; this.restH = 1.75; this.sinkMax = 6.2; this.maxFn = 260e3;
     this.pos = [0, 500, 0]; this.vel = [0, 0, -120]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0];
     this.eng = new Powerplant();
     this.fuel = [92, 92, 25]; // galons US: esquerra, dreta, fuselatge
     this.ctl = { pitch: 0, roll: 0, yaw: 0, throttle: 0, prop: 1, mixture: 0.7, mags: 3, boostPump: true, starter: false, primer: false, carbHeat: false, tank: 0, gear: 1, flaps: 0, brakeL: 0, brakeR: 0, trimP: 0, trimR: 0, trimY: 0, canopy: 0, pitotHeat: true };
     this.surf = { elev: 0, ail: 0, rud: 0, flap: 0, gear: 1 };
     this.air = atmosphere(500); this.acc = [0, 0, 0]; this.g = 1; this.ice = 0; this.comp = [0, 0, 0]; this.spin = [0, 0, 0];
-    this.crashed = null; this.onGround = false; this.alpha = 0; this.beta = 0; this.ias = 0; this.tas = 0; this.mach = 0; this.stall = 0;
+    this.crashed = null; this.onGround = false; this.skid = 0; this.alpha = 0; this.beta = 0; this.ias = 0; this.tas = 0; this.mach = 0; this.stall = 0;
     this.F = [0, 0, 0]; this.M = [0, 0, 0]; this.touch = 0; this.bellySlide = 0; this.overG = 0;
   }
   // Col·loca l'avió: posició, rumb/capcineig (rad), velocitat.
@@ -40,7 +42,7 @@ export class Aircraft {
     this.q = [cy * sp, sy * cp, -sy * sp, cy * cp];
     this.vel = this.toWorld([0, 0, -speed]); if (speed > 30) this.vel[1] = 0;
     this.eng.reset(running, oat); this.crashed = null; this.ice = 0; this.stall = 0; this.bellySlide = 0;
-    if (speed > 30) { this.eng.rpm = 2400; this.eng.beta = 0.62; }
+    if (speed > 30) this.eng.cruise?.();
     this.spool = 0;
   }
   toWorld(v) { return rot(this.q, v[0], v[1], v[2], [0, 0, 0]); }
@@ -129,7 +131,22 @@ export class Aircraft {
     this.ground(dt, env, cgz, add);
     if (this.crashed) return;
 
-    // --- integració
+    this.integrate(dt, mass, Ix, Iy, Iz, gb);
+    // --- magnituds derivades
+    this.alpha = alpha; this.beta = beta; this.tas = V; this.mach = mach; this.CL = CL; this.stall = stall; this.agl = agl;
+    this.ias = Math.sqrt(2 * Math.max(0, qd * (1 + mach * mach / 4)) / 1.225);
+    if (!c.pitotHeat && this.ice > 0.25) this.ias *= 0.3;
+    // gel a la cèl·lula
+    const tc = air.T - 273.15, inCloud = env.cloud || 0;
+    const grow = inCloud > 0.3 && tc < 0 && tc > -20 ? 0.0035 * inCloud : tc > 1 ? -0.02 : -0.0006;
+    this.ice = clamp(this.ice + grow * dt, 0, 1);
+    if (Math.abs(this.g) > 11.5) this.crash('Fallada estructural: massa g');
+    if (this.ias > 505 * MPH * 1.12) this.crash('Fallada estructural: velocitat excessiva (VNE 505 mph)');
+  }
+
+  // Suma de forces i moments F, M → velocitats, posició i actitud.
+  integrate(dt, mass, Ix, Iy, Iz, gb) {
+    const { F, M, w } = this;
     const ax = F[0] / mass, ay = F[1] / mass, az = F[2] / mass;
     this.acc = [ax - gb[0] / mass, ay - gb[1] / mass, az - gb[2] / mass];
     this.g += ((ay - gb[1] / mass) / G - this.g) * Math.min(1, dt * 12);
@@ -143,66 +160,59 @@ export class Aircraft {
     q[0] += h * (qw * w[0] + qy * w[2] - qz * w[1]); q[1] += h * (qw * w[1] + qz * w[0] - qx * w[2]);
     q[2] += h * (qw * w[2] + qx * w[1] - qy * w[0]); q[3] += h * (-qx * w[0] - qy * w[1] - qz * w[2]);
     const l = 1 / Math.hypot(q[0], q[1], q[2], q[3]); q[0] *= l; q[1] *= l; q[2] *= l; q[3] *= l;
-    // --- magnituds derivades
-    this.alpha = alpha; this.beta = beta; this.tas = V; this.mach = mach; this.CL = CL; this.stall = stall; this.agl = agl;
-    this.ias = Math.sqrt(2 * Math.max(0, qd * (1 + mach * mach / 4)) / 1.225);
-    if (!c.pitotHeat && this.ice > 0.25) this.ias *= 0.3;
-    // gel a la cèl·lula
-    const tc = air.T - 273.15, inCloud = env.cloud || 0;
-    const grow = inCloud > 0.3 && tc < 0 && tc > -20 ? 0.0035 * inCloud : tc > 1 ? -0.02 : -0.0006;
-    this.ice = clamp(this.ice + grow * dt, 0, 1);
-    if (Math.abs(this.g) > 11.5) this.crash('Fallada estructural: massa g');
-    if (this.ias > 505 * MPH * 1.12) this.crash('Fallada estructural: velocitat excessiva (VNE 505 mph)');
   }
 
   ground(dt, env, cgz, add) {
-    const { ctl: c, surf: s } = this, v = this.vel, w = this.w;
+    const GEAR = this.gears;
+    if (env.ship) { env.ship.touch(this, dt, add); if (this.crashed) return; }
+    // velocitats relatives a la superfície: la coberta d'un vaixell es mou
+    const sv = env.surfVel?.(this.pos[0], this.pos[2]), { ctl: c, surf: s } = this, v = sv ? [this.vel[0] - sv[0], this.vel[1] - sv[1], this.vel[2] - sv[2]] : this.vel, w = this.w;
     this.onGround = false; this.skid = 0;
     const lim = this.agl > 6 && this.pos[1] - env.ground(this.pos[0], this.pos[2]) > 8;
     if (lim) { this.comp[0] = this.comp[1] = this.comp[2] = 0; return; }
     const N = env.normal(this.pos[0], this.pos[2]), nb = this.toBody(N);
     for (let i = 0; i < 3; i++) {
-      const g = GEAR[i], z = g.z - cgz, ext = i < 2 ? s.gear : 0.4 + 0.6 * s.gear, y = i < 2 ? -0.9 + (g.y + 0.9) * ext : g.y * (0.55 + 0.45 * ext);
+      const g = GEAR[i], z = g.z - cgz, y = g.y0 + (g.y - g.y0) * s.gear;
       const r = this.toWorld([g.x, y, z]), px = this.pos[0] + r[0], pz = this.pos[2] + r[2];
       const pen = (env.ground(px, pz) - (this.pos[1] + r[1])) * N[1];
       if (pen <= 0) { this.comp[i] = 0; continue; }
       // velocitat del punt en eixos de cos
       const vb = this.toBody(v); vb[0] += w[1] * z - w[2] * y; vb[1] += w[2] * g.x - w[0] * z; vb[2] += w[0] * y - w[1] * g.x;
       const vn = vb[0] * nb[0] + vb[1] * nb[1] + vb[2] * nb[2];
-      if (i < 2 && vn < -6.2) return this.crash('Aterratge massa dur');
+      if (i < 2 && vn < -this.sinkMax) return this.crash('Aterratge massa dur');
       if (this.comp[i] === 0 && this.tas > 20) this.touch = Math.max(this.touch, 0.3 + Math.min(1, -vn / 3));
       this.comp[i] = pen; this.onGround = true;
       const soft = env.surface(px, pz);
       if (soft === 'water') return this.crash('Amaratge: l’avió s’ha enfonsat');
-      const Fn = clamp(g.k * pen - g.c * vn, 0, 260e3);
+      const Fn = clamp(g.k * pen - g.c * vn, 0, this.maxFn);
       // direcció de rodament (roda de cua orientable o lliure)
       let st = 0, latMu = 0.85;
-      if (!g.main) { const locked = c.pitch > -0.15; st = locked ? clamp(c.yaw, -1, 1) * 12 * D * (this.tas < 25 ? 1 : 0.4) : 0; latMu = locked ? 0.75 : 0.12; }
+      if (g.nose) { st = -clamp(c.yaw, -1, 1) * g.nose / (1 + (this.tas / 9) ** 2); latMu = 0.8; } else if (!g.main) { const locked = c.pitch > -0.15; st = locked ? clamp(c.yaw, -1, 1) * 12 * D * (this.tas < 25 ? 1 : 0.4) : 0; latMu = locked ? 0.75 : 0.12; }
       let fx = -Math.sin(st), fz = -Math.cos(st), fy = 0, d = fx * nb[0] + fz * nb[2]; fx -= d * nb[0]; fy -= d * nb[1]; fz -= d * nb[2];
       let l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
       const sx = fy * nb[2] - fz * nb[1], sy = fz * nb[0] - fx * nb[2], sz = fx * nb[1] - fy * nb[0];
       const vf = vb[0] * fx + vb[1] * fy + vb[2] * fz, vs = vb[0] * sx + vb[1] * sy + vb[2] * sz;
       const br = i === 0 ? c.brakeL : i === 1 ? c.brakeR : 0, wet = env.wet || 0;
       const muR = (soft === 'grass' ? 0.055 : 0.018) + br * (soft === 'grass' ? 0.35 : 0.5 - 0.2 * wet);
-      const Ff = -clamp(vf * 2.2, -1, 1) * muR * Fn, Fs = -clamp(vs * 0.9, -1, 1) * latMu * (1 - 0.25 * wet) * Fn;
+      const Ff = -clamp(vf * (br > 0.9 ? 8 : 2.2), -1, 1) * muR * Fn, Fs = -clamp(vs * 0.9, -1, 1) * latMu * (1 - 0.25 * wet) * Fn;
       if (Math.abs(vs) > 2.5 || (br > 0.8 && vf > 12)) this.skid = Math.max(this.skid, Math.min(1, Math.abs(vs) / 6 + br * 0.4));
       add(nb[0] * Fn + fx * Ff + sx * Fs, nb[1] * Fn + fy * Ff + sy * Fs, nb[2] * Fn + fz * Ff + sz * Fs, g.x, y, z);
     }
     // --- cèl·lula contra el terra
-    for (const h of HULL) {
+    for (const h of this.hull) {
       const r = this.toWorld(h), px = this.pos[0] + r[0], pz = this.pos[2] + r[2], pen = env.ground(px, pz) - (this.pos[1] + r[1]);
       if (pen <= 0) continue;
       if (env.surface(px, pz) === 'water') return this.crash('Impacte contra el mar');
       const vb = this.toBody(v), vn = v[0] * N[0] + v[1] * N[1] + v[2] * N[2], sp = Math.hypot(...v);
-      const belly = h[0] === 0 && h[1] < -0.2;
+      const belly = h[3] === 'belly' || (h[0] === 0 && h[1] < -0.2);
       if (vn < -4.5 || (!belly && sp > 22) || h[1] > 0.9 || N[1] < 0.93 && sp > 20) return this.crash('Impacte contra el terreny');
-      if (h === HULL[7]) { if (this.eng.running && this.eng.rpm > 300) { this.eng.health = 0; this.bellySlide = 1; } continue; }
+      if (h[3] === 'prop') { if (this.eng.running && this.eng.rpm > 300) { this.eng.health = 0; this.bellySlide = 1; } continue; }
       const Fn = clamp(3e5 * pen - 2.5e4 * (vn), 0, 2e5), k = 0.45 * Fn * Math.min(1, sp * 0.8) / (sp + 0.01);
       this.onGround = true; this.bellySlide = 1; this.skid = Math.min(1, sp / 15);
       add(nb[0] * Fn - vb[0] * k, nb[1] * Fn - vb[1] * k, nb[2] * Fn - vb[2] * k, h[0], h[1], h[2] - cgz);
     }
   }
-  crash(why) { this.crashed = why; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.eng.running = false; this.eng.rpm = 0; this.eng.thrust = 0; }
+  crash(why) { this.crashed = why; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.eng.stop(); }
 }
 const ZERO = [0, 0, 0];
 export function rot(q, x, y, z, o) {

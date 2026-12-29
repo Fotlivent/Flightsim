@@ -15,6 +15,8 @@ export class Powerplant {
       misfire: 0, flood: 0,
     });
   }
+  cruise() { this.rpm = 2400; this.beta = 0.62; }
+  stop() { this.running = false; this.rpm = 0; this.thrust = 0; }
   // c: {throttle, prop, mixture, mags, boostPump, starter, primer, carbHeat, tank}
   step(dt, c, air, V, fuel, inflowAlpha = 0) {
     const pInHg = air.p / INHG, ram = 0.5 * air.rho * V * V / INHG * 0.75, sigmaT = 288.15 / air.T;

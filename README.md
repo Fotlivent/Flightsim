@@ -1,6 +1,6 @@
-# Mustang · Catalunya i Balears
+# Simulador de vol · Catalunya i Balears
 
-Simulador de vol d'un P-51D Mustang al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. Tot funciona en local.
+P-51D Mustang i F-14B Tomcat al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. Tot funciona en local.
 
 ## Engegar-lo
 
@@ -30,12 +30,25 @@ En volar, el detall fi del terreny (PNOA) es baixa d'internet i queda desat a `d
 | Clic palanca esquerra / dreta | Engegar motor / centrar vista |
 | ••• · ≡ | Mapa · pausa i menú |
 
+Amb l'F-14 canvien aquests:
+
+| Control | Acció |
+|---|---|
+| R2 | El gas s'atura a potència militar (MIL). Deixa'l anar i torna a prémer per a la postcombustió |
+| Creueta → | Fre aerodinàmic |
+| Creueta ← | Fletxa de l'ala: automàtica, 68°, 45° |
+| Clic palanca esquerra | A terra, engegar motors. En vol, gas automàtic (amb el tren fora manté 15 unitats d'angle d'atac) |
+
+Al portaavions: posa gas a fons i prem A (o Espai) per saludar i sortir. Prop del vaixell, el tren baixa també el ganxo (tecla J per separat). B (o T) amb el tren fora acobla l'aproximació automàtica. Un cop aturat pel cable, treu gas i torna a prémer A per tornar a la catapulta.
+
 Si algun botó no respon com toca, fes servir «Calibrar el comandament» al menú. Les tecles també hi surten llistades.
 
 ## Què se simula
 
 - **Vol:** sis graus de llibertat, sustentació per seccions d'ala, pèrdua, efecte terra, parell i flux de l'hèlix, tren i frens.
 - **Motor:** Merlin V-1650-7 amb compressor de dues velocitats i hèlix de velocitat constant. La temperatura, la pressió i la humitat canvien la potència i el consum; hi ha gel al carburador, escalfament i desgast.
+- **F-14B Tomcat:** ala de geometria variable segons el programa Mach, slats i flaps de maniobra, spoilers i estabilitzadors diferencials, resistència transsònica, dos F110-GE-400 independents amb postcombustió, HUD col·limat, VDI, HSD i índex d'angle d'atac. Els tests el comparen amb rangs basats en xifres publicades. No hi ha armament funcional.
+- **Portaavions:** navega cap al vent entre Barcelona i Mallorca i es balanceja amb la mar. Té tres catapultes, quatre cables, pista obliqua a 9°, bola òptica a 3,5°, avisos i nota de l'LSO i aproximació automàtica (ACLS). Al menú, tria l'F-14 i «Portaavions, catapulta» o «Portaavions, final 3 NM».
 - **Meteorologia:** vent, ràfegues, turbulència, tèrmiques, ones de muntanya, pluja, tempestes i boira. «Temps real» fa servir les dades actuals d'Open-Meteo.
 
 ## Proves

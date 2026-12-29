@@ -32,7 +32,7 @@ export class Input {
     this.kp = ramp(this.kp || 0, P, 2.2, 5); this.kr = ramp(this.kr || 0, R, 3.2, 6); this.ky = ramp(this.ky || 0, Y, 2, 4);
     let p = this.kp, r = this.kr, y = this.ky, brake = k.has('KeyB') ? 1 : 0;
     if (this.mouseFly) { p += curve(this.my, 0.04, 1.4); r += curve(this.mx, 0.04, 1.4); }
-    c.throttle = cl(c.throttle + d('KeyW', 'KeyS') * dt * 0.45, 0, 1); c.prop = cl(c.prop + d('KeyE', 'KeyQ') * dt * 0.35, 0, 1);
+    const jet = ac.type === 'f14'; let gas = d('KeyW', 'KeyS') * 0.45; if (!jet) c.throttle = cl(c.throttle + gas * dt, 0, 1); c.prop = cl(c.prop + d('KeyE', 'KeyQ') * dt * 0.35, 0, 1);
     c.trimP = cl(c.trimP + d('Home', 'End') * dt * 0.25, -1, 1);
     const pad = this.current(); this.pad = pad;
     if (pad && !this.capture) {
@@ -40,11 +40,13 @@ export class Input {
       if (m) {
         const v = n => readPad(pad, m[n]), lx = curve(v('lx')), ly = curve(v('ly')); if (Math.abs(lx) + Math.abs(ly) > 0.02 || v('R2') > 0.05) this.usingPad = 5;
         r += lx; p += (this.invert ? -1 : 1) * ly; y += v('R1') - v('L1');
-        c.throttle = cl(c.throttle + (v('R2') ** 1.5 - v('L2') ** 1.5) * dt * 0.55, 0, 1); c.prop = cl(c.prop + (v('right') - v('left')) * dt * 0.35, 0, 1); brake = Math.max(brake, v('A'));
+        const tg = (v('R2') ** 1.5 - v('L2') ** 1.5) * 0.55; if (jet) gas += tg; else c.throttle = cl(c.throttle + tg * dt, 0, 1); c.prop = cl(c.prop + (v('right') - v('left')) * dt * 0.35, 0, 1); brake = Math.max(brake, v('A'));
         const rx = curve(v('rx'), 0.12, 1.5), ry = curve(v('ry'), 0.12, 1.5); this.padLook = [rx, ry]; if (rx || ry) this.look.held = 1.2;
-        for (const n of ['B', 'X', 'Y', 'up', 'down', 'menu', 'more', 'L3', 'R3', 'A']) { const on = v(n) > 0.5; if (on && !this.prev[n]) this.act('pad:' + n); this.prev[n] = on; }
+        for (const n of ['B', 'X', 'Y', 'up', 'down', 'left', 'right', 'menu', 'more', 'L3', 'R3', 'A']) { const on = v(n) > 0.5; if (on && !this.prev[n]) this.act('pad:' + n); this.prev[n] = on; }
       } else this.padLook = null;
     } else this.padLook = null;
+    // F-14: el gas s'atura a potència militar; cal deixar anar i tornar a prémer per a la postcombustió
+    if (jet) { this.gas = Math.abs(gas) > 0.04; if (gas <= 0.04) this.stop = false; let t = cl(c.throttle + gas * dt, 0, 1); if (gas > 0 && c.throttle < c.detent - 1e-6 && t >= c.detent) { t = c.detent; this.stop = true; } else if (this.stop && gas > 0) t = c.throttle; if (gas < 0 && c.throttle > c.detent && t < c.detent) t = c.detent - 0.001; c.throttle = t; }
     this.usingPad = Math.max(0, this.usingPad - dt); this.pitch = cl(p, -1, 1); this.roll = cl(r, -1, 1); this.yaw = cl(y, -1, 1);
     const park = c.park ? 1 : 0; c.brakeL = Math.max(brake * (1 - Math.max(0, this.yaw) * 0.6), park); c.brakeR = Math.max(brake * (1 - Math.max(0, -this.yaw) * 0.6), park);
     this.look.held = Math.max(0, this.look.held - dt);

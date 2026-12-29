@@ -12,12 +12,12 @@ export function surf(nu, nv, f, uvf, keep) {
   for (let j = 0; j <= nv; j++) { const i0 = j * (nu + 1), i1 = i0 + nu; if (Math.hypot(P.getX(i0) - P.getX(i1), P.getY(i0) - P.getY(i1), P.getZ(i0) - P.getZ(i1)) < 1e-5) { a.fromBufferAttribute(n, i0).add(b.fromBufferAttribute(n, i1)).normalize(); n.setXYZ(i0, a.x, a.y, a.z); n.setXYZ(i1, a.x, a.y, a.z); } }
   return g;
 }
-const spline = (T, z) => { let i = 0; while (i < T.length - 2 && z > T[i + 1][0]) i++; const a = T[Math.max(0, i - 1)], b = T[i], c = T[i + 1], d = T[Math.min(T.length - 1, i + 2)], t = cl((z - b[0]) / (c[0] - b[0]), 0, 1), o = []; for (let k = 1; k < b.length; k++) { const m0 = (c[k] - a[k]) / Math.max(1e-4, c[0] - a[0]) * (c[0] - b[0]), m1 = (d[k] - b[k]) / Math.max(1e-4, d[0] - b[0]) * (c[0] - b[0]), t2 = t * t, t3 = t2 * t; o.push((2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1); } return o; };
+export const spline = (T, z) => { let i = 0; while (i < T.length - 2 && z > T[i + 1][0]) i++; const a = T[Math.max(0, i - 1)], b = T[i], c = T[i + 1], d = T[Math.min(T.length - 1, i + 2)], t = cl((z - b[0]) / (c[0] - b[0]), 0, 1), o = []; for (let k = 1; k < b.length; k++) { const m0 = (c[k] - a[k]) / Math.max(1e-4, c[0] - a[0]) * (c[0] - b[0]), m1 = (d[k] - b[k]) / Math.max(1e-4, d[0] - b[0]) * (c[0] - b[0]), t2 = t * t, t3 = t2 * t; o.push((2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m1); } return o; };
 // z, sostre, base, semiamplada, exponent
 export const FUS = [[-3.03, 0.385, -0.335, 0.36, 2], [-2.75, 0.43, -0.45, 0.4, 2.15], [-2.2, 0.475, -0.57, 0.435, 2.35], [-1.4, 0.515, -0.67, 0.455, 2.5], [-0.7, 0.575, -0.74, 0.46, 3.0], [-0.42, 0.6, -0.76, 0.46, 4.0], [0, 0.6, -0.78, 0.46, 4.2], [0.9, 0.6, -0.76, 0.45, 4.0], [1.6, 0.555, -0.69, 0.42, 2.9], [2.4, 0.49, -0.56, 0.355, 2.2], [3.2, 0.45, -0.42, 0.28, 2.1], [4.0, 0.415, -0.28, 0.2, 2], [4.7, 0.385, -0.14, 0.13, 2], [5.3, 0.36, -0.01, 0.07, 2], [5.62, 0.34, 0.06, 0.03, 2]];
 const Z0 = -3.03, Z1 = 5.62;
 const fusPt = (u, v) => { const z = lerp(Z0, Z1, v), [t, b, w, n] = spline(FUS, z), a = u * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), s = Math.sin(a), m = b * 0.45 + t * 0.55, hh = s > 0 ? t - m : m - b, e = 2 / (s > 0 ? n * 0.92 : n); return [Math.sign(c) * Math.abs(c) ** e * w, m + Math.sign(s) * Math.abs(s) ** e * hh, z]; };
-const thick = (x, t) => { const q = x ** 0.88; return 5 * t * (0.2969 * Math.sqrt(q) - 0.126 * q - 0.3516 * q * q + 0.2843 * q ** 3 - 0.1036 * q ** 4); };
+export const thick = (x, t) => { const q = x ** 0.88; return 5 * t * (0.2969 * Math.sqrt(q) - 0.126 * q - 0.3516 * q * q + 0.2843 * q ** 3 - 0.1036 * q ** 4); };
 const wingLE = x => -0.74 + 0.064 * x - 0.30 * cl((1.45 - x) / 1.05, 0, 1) ** 1.3, wingTE = x => 1.90 - 0.1755 * x;
 const wingY = x => -0.64 + x * 0.0875;
 function foil(st, u, a, b) { // st: {le, te, t, y, x}; u recorre dalt→vora→baix
@@ -158,7 +158,8 @@ export class Mustang {
       return { s, g, leg, pist, wh, inner };
     });
     const tw = this.tw = new THREE.Group(); tw.position.set(0, -0.12, 4.62); root.add(tw); const caster = this.caster = new THREE.Group(); tw.add(caster); add(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 10).translate(0, -0.25, 0), steel, caster); add(new THREE.TorusGeometry(0.11, 0.05, 10, 26).rotateY(Math.PI / 2), rubber, caster).position.set(0, -0.58, 0.1); add(new THREE.CylinderGeometry(0.08, 0.08, 0.07, 16).rotateZ(Math.PI / 2), steel, caster).position.set(0, -0.58, 0.1); add(new THREE.BoxGeometry(0.11, 0.05, 0.16), steel, caster).position.set(0, -0.47, 0.05);
-    this.canopy(add, std); this.pa = 0; this.wheelA = 0;
+    this.canopy(add, std); this.pa = 0; this.wheelA = 0; this.noShadow = [this.disc, this.glass];
+    this.view = { eye: [0, 0.862, 0.36], tilt: -0.085, dist: 13, up: 1.1, wing: [5.0, 0.75, 1.9, 0.62], half: 6.6, sil: 8 };
   }
   canopy(add, std) {
     const glass = this.glass = new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.2, envMapIntensity: 2.6, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 1 });

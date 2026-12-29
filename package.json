@@ -2,7 +2,7 @@
   "name": "mustang-catalunya",
   "version": "1.0.0",
   "private": true,
-  "description": "Simulador de vol del P-51D Mustang sobre Catalunya i les Illes Balears",
+  "description": "Simulador de vol del P-51D Mustang i l'F-14B Tomcat sobre Catalunya i les Illes Balears",
   "type": "module",
   "scripts": {
     "start": "node server.mjs --open",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mustang · Catalunya i Balears</title>
+<title>Simulador de vol · Catalunya i Balears</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f6c414'/><path d='M0 6h32v4H0zM0 14h32v4H0zM0 22h32v4H0z' fill='%23c4161c'/></svg>">
 <link rel="stylesheet" href="/src/style.css">
 <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
@@ -19,11 +19,13 @@
 <div id="msg" role="status"></div>
 <div id="tag"></div>
 <canvas id="map" hidden></canvas>
+<canvas id="ols" width="240" height="220" hidden></canvas>
 <div id="load"><div><b>P-51D</b><span id="loadtxt">Carregant el terreny…</span><i><u id="bar"></u></i></div></div>
 <main id="menu" hidden>
   <section class="panel">
-    <header><h1>Mustang</h1><p>Catalunya i Illes Balears</p></header>
-    <fieldset><legend>Sortida</legend><div class="two"><select id="ap" aria-label="Aeroport"></select><select id="mode" aria-label="Tipus de sortida"><option value="rw">A pista, motor en marxa</option><option value="cold">A pista, motor fred</option><option value="air">En vol, 3.500 ft</option><option value="final">Final, 4 NM</option></select></div></fieldset>
+    <header><h1 id="title">Mustang</h1><p>Catalunya i Illes Balears</p></header>
+    <fieldset><legend>Avió</legend><div id="plane" class="chips"></div></fieldset>
+    <fieldset><legend>Sortida</legend><div class="two"><select id="ap" aria-label="Aeroport"></select><select id="mode" aria-label="Tipus de sortida"><option value="rw">A pista, motor en marxa</option><option value="cold">A pista, motor fred</option><option value="air">En vol, 3.500 ft</option><option value="final">Final, 4 NM</option><option value="cat">Portaavions, catapulta</option><option value="trap">Portaavions, final 3 NM</option></select></div></fieldset>
     <fieldset><legend>Temps</legend><div id="wx" class="chips"></div><p id="wxd"></p></fieldset>
     <fieldset><legend>Hora local <output id="hourv"></output></legend><input type="range" id="hour" min="0" max="24" step="0.25"></fieldset>
     <fieldset class="opts"><legend>Pilotatge</legend>
