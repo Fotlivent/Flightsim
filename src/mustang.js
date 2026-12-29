@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finish, occluder } from './finish.js';
 // P-51D modelat per codi: superfícies per estacions, superfícies de comandament
 // articulades, tren retràctil i acabat d'alumini polit amb línies de panell i reblons.
 const V3 = THREE.Vector3, lerp = (a, b, t) => a + (b - a) * t, cl = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -35,7 +36,7 @@ function skin(w, h, paint, seed) {
   A.fillStyle = '#c9ccd0'; A.fillRect(0, 0, w, h); R.fillStyle = 'rgb(255,72,255)'; R.fillRect(0, 0, w, h); B.fillStyle = '#808080'; B.fillRect(0, 0, w, h);
   const api = {
     A, R, B, rnd, w, h,
-    panel(x, y, pw, ph, tone = rnd()) { const g = 200 + tone * 20 | 0; A.fillStyle = `rgb(${g},${g + 1},${g + 4})`; A.fillRect(x, y, pw, ph); const r = 62 + rnd() * 34 | 0; R.fillStyle = `rgb(255,${r},255)`; R.fillRect(x, y, pw, ph); api.line(x, y, x + pw, y); api.line(x, y, x, y + ph); api.rivets(x, y, x + pw, y); api.rivets(x, y, x, y + ph); },
+    panel(x, y, pw, ph, tone = rnd()) { const g = 208 + tone * 11 | 0; A.fillStyle = `rgb(${g},${g + 1},${g + 4})`; A.fillRect(x, y, pw, ph); const r = 64 + rnd() * 15 | 0; R.fillStyle = `rgb(255,${r},255)`; R.fillRect(x, y, pw, ph); { const v = rnd() > 0.35, n = (v ? ph : pw) / 3 | 0; for (let i = 0; i < n; i++) { const l = rnd() > 0.5 ? 255 : 90; A.fillStyle = `rgba(${l},${l},${l},${rnd() * 0.05})`; R.fillStyle = `rgba(255,${l > 100 ? 40 : 130},255,${rnd() * 0.12})`; for (const X of [A, R]) v ? X.fillRect(x, y + i * 3 + rnd() * 2, pw, 1 + rnd()) : X.fillRect(x + i * 3 + rnd() * 2, y, 1 + rnd(), ph); } } { const q = B.createRadialGradient(x + pw / 2, y + ph / 2, 0, x + pw / 2, y + ph / 2, Math.max(pw, ph) * 0.6); q.addColorStop(0, `rgba(${rnd() > 0.5 ? 255 : 0},128,128,${rnd() * 0.10})`); q.addColorStop(1, 'rgba(128,128,128,0)'); B.fillStyle = q; B.fillRect(x, y, pw, ph); } api.line(x, y, x + pw, y); api.line(x, y, x, y + ph); api.rivets(x, y, x + pw, y); api.rivets(x, y, x, y + ph); },
     line(a, b, c, d) { for (const [X, col, lw] of [[A, 'rgba(38,40,44,.62)', 1.5], [B, '#3a3a3a', 2]]) { X.strokeStyle = col; X.lineWidth = lw; X.beginPath(); X.moveTo(a, b); X.lineTo(c, d); X.stroke(); } },
     rivets(a, b, c, d) { const L = Math.hypot(c - a, d - b), n = L / 7 | 0, nx = -(d - b) / L * 4, ny = (c - a) / L * 4; for (let i = 1; i < n; i++) for (const k of [1, -1]) { const x = lerp(a, c, i / n) + nx * k, y = lerp(b, d, i / n) + ny * k; A.fillStyle = 'rgba(60,62,66,.35)'; A.fillRect(x, y, 1.4, 1.4); B.fillStyle = '#a2a2a2'; B.fillRect(x, y, 1.6, 1.6); } },
     paint(col, x, y, pw, ph, rough = 120) { A.fillStyle = col; A.fillRect(x, y, pw, ph); R.fillStyle = `rgb(255,${rough},0)`; R.fillRect(x, y, pw, ph); },
@@ -62,11 +63,15 @@ function fuselageSkin() {
     for (const a of [0.3, 0.7]) { for (let i = 0; i < 6; i++) k.grime(X(-2.25 + i * 0.22), Y(a), W * 0.27, 60 + i * 8, 0.13); k.A.fillStyle = '#2a2725'; k.A.fillRect(X(-2.42), Y(a) - 34, X(-0.98) - X(-2.42), 68); k.R.fillStyle = 'rgb(255,160,160)'; k.R.fillRect(X(-2.42), Y(a) - 34, X(-0.98) - X(-2.42), 68); }
     // matrícula i nom
     const word = (t, z, a, px, col, font, rot, rough) => { for (const [C, c] of [[k.A, col], [k.R, `rgb(255,${rough},0)`]]) { C.save(); C.translate(X(z), Y(a)); C.rotate(rot); C.fillStyle = c; C.font = `${px}px ${font}`; C.textAlign = 'center'; C.textBaseline = 'middle'; C.fillText(t, 0, 0); C.restore(); } };
-    for (const [a, rot, m] of [[0.7, 0, 1], [0.3, Math.PI, -1]]) { word('EC', 2.5 - m * 0.52, a, 230, '#14161a', 'Arial Black, Arial', rot, 120); word('P51', 2.5 + m * 0.42, a, 230, '#14161a', 'Arial Black, Arial', rot, 120); word('La Moreneta', -1.5, a === 0.7 ? 0.655 : 0.345, 112, RED, '"Snell Roundhand", "Brush Script MT", cursive', rot, 110); }
+    for (const [a, rot, m] of [[0.7, 0, 1], [0.3, Math.PI, -1]]) { word('EC', 2.5 - m * 0.44, a, 330, '#14161a', '"DIN Condensed", Impact, Arial', rot, 120); word('P51', 2.5 + m * 0.40, a, 330, '#14161a', '"DIN Condensed", Impact, Arial', rot, 120); shieldP(k, X(1.28), Y(a), 88, rot, 1.1); for (const [t, z, da, s] of [['P-51D-25-NA   EC-P51', -0.55, -0.035, 17], ['SERVICE THIS AIRPLANE WITH GRADE 100/130 FUEL', -0.55, -0.047, 12], ['HOIST HERE', 3.95, 0.02, 18], ['24 V. EXT. POWER', 0.95, -0.06, 15], ['COOLANT', -2.2, 0.075, 15], ['NO PUSH', 4.4, 0.0, 16]]) word(t, z, a - m * da, s * 1.6, '#23262b', '"DIN Condensed", Arial', rot, 120); word('La Moreneta', -1.5, a === 0.7 ? 0.655 : 0.345, 112, RED, '"Snell Roundhand", "Brush Script MT", cursive', rot, 110); }
+    // cargols de quart de volta del capó, reixeta perforada i tapes de registre
+    for (const a of [0.17, 0.25, 0.42, 0.58, 0.75, 0.83]) for (let z = -2.34; z < -0.66; z += 0.085) { const x = X(z), y = Y(a) + 9; k.A.fillStyle = 'rgba(44,46,50,.75)'; k.A.beginPath(); k.A.arc(x, y, 4.2, 0, 7); k.A.fill(); k.A.fillStyle = 'rgba(225,228,232,.8)'; k.A.fillRect(x - 3, y - 0.7, 6, 1.4); k.B.fillStyle = '#555'; k.B.beginPath(); k.B.arc(x, y, 4.2, 0, 7); k.B.fill(); }
+    for (const a of [0.205, 0.795]) for (let i = 0; i < 17; i++) for (let j = 0; j < 7; j++) { const x = X(-2.3) + i * 11 + (j % 2) * 5, y = Y(a) - 33 + j * 11; k.A.fillStyle = '#141517'; k.B.fillStyle = '#222'; k.R.fillStyle = 'rgb(255,200,0)'; for (const C of [k.A, k.B, k.R]) { C.beginPath(); C.arc(x, y, 3.4, 0, 7); C.fill(); } }
     k.grime(X(0.4), Y(0.02), W * 0.5, 260, 0.35); k.grime(X(0.4), Y(0.98), W * 0.5, 260, 0.35);
     for (let i = 0; i < 26; i++) { k.A.strokeStyle = 'rgba(40,42,46,.5)'; const x = X(-2.9 + k.rnd() * 8), y = H * k.rnd(); k.A.strokeRect(x, y, 26 + k.rnd() * 60, 20 + k.rnd() * 36); }
   }, 7);
 }
+function shieldP(k, x, y, r, rot, sy = 1) { const { A, R } = k; A.save(); A.translate(x, y); A.scale(1, sy); A.rotate(rot); A.fillStyle = '#f2f0e6'; A.beginPath(); A.arc(0, 0, r + 7, 0, 7); A.fill(); A.beginPath(); A.arc(0, 0, r, 0, 7); A.clip(); A.fillStyle = YEL; A.fillRect(-r, -r, 2 * r, 2 * r); A.fillStyle = RED; for (let i = 0; i < 4; i++) A.fillRect(-r + r * 2 * (0.111 + i * 0.222), -r, r * 0.222, 2 * r); A.restore(); R.fillStyle = 'rgb(255,110,0)'; R.beginPath(); R.ellipse(x, y, r + 7, (r + 7) * sy, 0, 0, 7); R.fill(); }
 function wingSkin() {
   const W = 4096, H = 2048;
   return skin(W, H, k => {
@@ -78,6 +83,12 @@ function wingSkin() {
         const a = X(s * 4.95), b = X(s * 5.7), x0 = Math.min(a, b), w = Math.abs(b - a); k.paint(YEL, x0, Y(-1.1, up), w, H / 2, 95); for (let i = 0; i < 4; i++) k.paint(RED, x0 + w * (0.11 + i * 0.222), Y(-1.1, up), w * 0.111, H / 2, 95);
         for (let i = 0; i < 3; i++) { k.A.fillStyle = 'rgba(40,42,46,.55)'; k.A.fillRect(X(s * (2.25 + i * 0.22)) - 5, Y(-0.35, up), 10, 24); }
         k.A.strokeStyle = 'rgba(30,32,36,.8)'; k.A.lineWidth = 2; k.A.strokeRect(X(s * 2.6) - 70, Y(-0.2, up), 140, 90); k.A.beginPath(); k.A.arc(X(s * 1.1), Y(0.1, up), 20, 0, 7); k.A.stroke();
+      }
+      for (const s of [-1, 1]) { // escuts, tapes de munició amb frontisses, taps de combustible i rètols
+        shieldP(k, X(s * 3.95), Y(0.34, up), 118, up ? (s > 0 ? 0 : 0) + Math.PI / 2 : -Math.PI / 2); const T = (t, x, z, p) => { k.A.save(); k.A.translate(X(x), Y(z, up)); k.A.rotate(up ? 0 : Math.PI); k.A.fillStyle = '#25282c'; k.A.font = `${p}px "DIN Condensed", Arial`; k.A.textAlign = 'center'; k.A.fillText(t, 0, 0); k.A.restore(); };
+        if (up) { for (const z of [-0.02, 0.24]) for (let i = 0; i < 18; i++) { k.A.fillStyle = 'rgba(40,42,46,.6)'; k.A.fillRect(X(s * 2.55) - 100 + i * 12, Y(z, 1), 5, 3); } T('AMMUNITION .50 CAL', s * 2.55, 0.12, 22); T('FUEL 92 U.S. GAL', s * 1.1, 0.22, 20); T('NO STEP', s * 2.1, 1.32, 26); T('NO STEP', s * 4.2, 1.02, 26); T('WALK HERE', s * 0.78, 0.9, 20); }
+        else for (let i = 0; i < 3; i++) { k.A.fillStyle = k.B.fillStyle = '#26282b'; for (const C of [k.A, k.B]) { C.fillRect(X(s * (2.25 + i * 0.2)) - 11, Y(0.12, 0), 22, 42); C.fillRect(X(s * (2.25 + i * 0.2)) + 18, Y(0.14, 0), 12, 26); } k.grime(X(s * 2.25), Y(0.25, 0), 4, 90, 0.2); }
+        k.grime(X(s * (up ? 1.75 : 1.8)) - 60, Y(up ? 0.3 : -0.1, up), 220, 260, 0.10);
       }
       k.A.fillStyle = 'rgba(34,34,36,.62)'; if (up) { k.A.fillRect(X(-1.0), Y(-0.3, up), X(-0.52) - X(-1.0), Y(1.4, 1) - Y(-0.3, 1)); }
     }
@@ -91,7 +102,7 @@ function rudderSkin() { return skin(512, 1024, k => { k.paint(YEL, 0, 0, 512, 10
 
 export class Mustang {
   constructor() {
-    const root = this.root = new THREE.Group(), std = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 1, roughness: 1, bumpScale: 0.6, ...o });
+    const root = this.root = new THREE.Group(), ao = this.ao = root.userData.ao = occluder('p51', `if (abs(p.x) < .425 && p.y < .60 && p.y > -.5 && p.z > -.70 && p.z < 1.08) { float a = mix(.34, .95, smoothstep(-.42, .52, p.y)); a *= mix(.45, 1., max(smoothstep(-.46, -.16, p.z), smoothstep(.12, .40, p.y))); a *= mix(1., .72, smoothstep(.30, .42, abs(p.x)) * smoothstep(.5, .2, p.y)); return p.z < -.37 && p.y > .52 ? 1. : a; } return 1.;`), std = o => finish(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 1, roughness: 1, bumpScale: 0.6, ...o }), o.map ? 'skin' : o.metalness === 0 && o.roughness > 0.85 ? 'rubber' : 'metal', ao);
     const mF = std(fuselageSkin()), mW = std(wingSkin()), mT = std(tailSkin()), mR = std(rudderSkin());
     const dark = std({ color: 0x17181a, metalness: 0.3, roughness: 0.7 }), steel = std({ color: 0x9fa4aa, metalness: 1, roughness: 0.32 }), rubber = std({ color: 0x141414, metalness: 0, roughness: 0.9 }), burnt = std({ color: 0x5a4334, metalness: 0.85, roughness: 0.55 }), zinc = std({ color: 0x6d7440, metalness: 0.1, roughness: 0.75 });
     this.mats = { mF, mW, dark, steel };
@@ -112,6 +123,8 @@ export class Mustang {
     // --- presa del carburador i tubs d'escapament
     add(surf(20, 4, (u, v) => { const a = u * 6.2832; return [Math.cos(a) * 0.135 * (1 + v * 0.35), -0.40 - v * 0.02 + Math.sin(a) * 0.075, -3.02 + v * 0.75]; }), mF); add(new THREE.CircleGeometry(0.1, 20).scale(1.25, 0.65, 1).rotateY(Math.PI), dark).position.set(0, -0.4, -2.99);
     for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const e = add(surf(12, 6, (u, v) => { const a = u * 6.2832, bend = v * v * 0.09, r = 1 - v * 0.12; return [s * (0.40 + v * 0.10 - bend * 0.15) + Math.cos(a) * 0.028 * r, 0.115 + Math.sin(a) * 0.052 * r, v * 0.13 + bend * 0.6]; }), burnt); e.position.z = -2.28 + i * 0.222; const h = add(new THREE.CircleGeometry(0.036, 10), dark); h.position.set(s * 0.487, 0.115, -2.28 + i * 0.222 + 0.181); }
+    for (const s of [-1, 1]) { // carenat d'acer dels tubs d'escapament
+      for (const [y, h] of [[0.187, 0.016], [0.045, 0.016]]) { const q = add(new THREE.CapsuleGeometry(0.011, 1.36, 4, 10).rotateX(Math.PI / 2), steel); q.position.set(s * 0.437, y, -1.70); } for (const z of [-2.39, -1.0]) add(new THREE.CapsuleGeometry(0.011, 0.12, 4, 10), steel).position.set(s * 0.434, 0.116, z); }
     this.stacks = [-1, 1].map(s => new V3(s * 0.56, 0.115, -1.6));
     // --- ales
     this.flaps = []; this.ailerons = []; const H = 0.76;
@@ -154,6 +167,8 @@ export class Mustang {
       add(new THREE.BoxGeometry(0.2, 0.05, 0.07), steel, pist).position.set(-s * 0.06, -1.1, -0.1); add(new THREE.CylinderGeometry(0.03, 0.03, 0.24, 8).rotateX(Math.PI / 2), steel, pist).position.set(0, -1.08, -0.1);
       for (let i = 0; i < 2; i++) { const l = add(new THREE.BoxGeometry(0.05, 0.26, 0.018), steel, leg); l.position.set(0, -0.74 - i * 0.2, 0.12 - i * 0); l.rotation.x = i ? 0.45 : -0.45; }
       add(surf(8, 8, (u, v) => [s * (0.09 + 0.035 * Math.sin(u * 3.14)), -0.02 - v * 1.02, (u - 0.5) * lerp(0.46, 0.34, v)], (u, v) => [0.55 + v * 0.1, 0.1 + u * 0.1]), mW, leg);
+      // compàs de torsió, latiguillo del fre i argolles
+      { const tb = pts => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), 24, 0.008, 6); add(tb([[s * 0.05, -0.1, 0.06], [s * 0.066, -0.45, 0.075], [s * 0.05, -0.72, 0.12], [s * 0.0, -0.98, 0.06], [-s * 0.08, -1.1, -0.1]]), rubber, leg); for (const y of [-0.14, -0.36, -0.58]) add(new THREE.TorusGeometry(0.066, 0.008, 6, 20).rotateX(Math.PI / 2), steel, leg).position.y = y; add(new THREE.CylinderGeometry(0.058, 0.058, 0.05, 18), dark, leg).position.y = -0.62; }
       add(surf(1, 1, (u, v) => [s * lerp(-1.2, 0.05, v), 0.0, lerp(-0.28, 0.3, u)]), dark, g).position.y = -0.015; const inner = new THREE.Group(); inner.position.set(-s * 1.42, -0.06, 0); g.add(inner); add(surf(6, 6, (u, v) => [s * u * 0.62, -0.02 * Math.sin(u * 3.14), lerp(-0.3, 0.42, v)], (u, v) => [0.52 + u * 0.05, 0.15 + v * 0.1]), mW, inner);
       return { s, g, leg, pist, wh, inner };
     });

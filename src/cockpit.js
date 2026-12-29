@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { surf } from './mustang.js';
+import { finish, rbox } from './finish.js';
+import { mustangKit } from './cockpitparts.js';
 import { KT, MPH, FT, INHG, pressureAltitude } from './fdm/atmosphere.js';
 // Cabina del P-51D-25. Les esferes són un únic atles dibuixat un cop; cada agulla és
 // una malla que només gira, de manera que els instruments no costen res per fotograma.
@@ -49,18 +51,19 @@ function strip(w, h, f) { const c = document.createElement('canvas'); c.width = 
 export class Cockpit {
   constructor(parent) {
     const g = this.g = new THREE.Group(); parent.add(g);
-    const std = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0.1, roughness: 0.75, ...o });
-    const black = std({ color: 0x141517, roughness: 0.82 }), green = std({ color: 0x545c34, roughness: 0.8 }), dgreen = std({ color: 0x3a4128 }), steel = std({ color: 0x8d9296, metalness: 0.9, roughness: 0.4 }), leather = std({ color: 0x3a2a1c, roughness: 0.7 }), red = std({ color: 0xb81a14, roughness: 0.4 }), yellow = std({ color: 0xd8a516, roughness: 0.5 }), knob = std({ color: 0x0b0b0c, roughness: 0.35 }), belt = std({ color: 0x7c7550, roughness: 0.95 });
-    const box = (w, h, d, m, x, y, z, p = g) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
+    const ao = parent.userData.ao, std = (o, k = 'paint') => finish(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0.1, roughness: 0.75, ...o }), k, ao);
+    const black = std({ color: 0x1a1b1d, roughness: 0.72 }, 'crackle'), green = std({ color: 0x4b5638, roughness: 0.72 }), dgreen = std({ color: 0x3b4530, roughness: 0.7 }), steel = std({ color: 0x8d9296, metalness: 0.9, roughness: 0.4 }, 'metal'), leather = std({ color: 0x46301e, roughness: 0.62 }, 'leather'), red = std({ color: 0xb81a14, roughness: 0.4 }), yellow = std({ color: 0xd8a516, roughness: 0.5 }), knob = std({ color: 0x0b0b0c, roughness: 0.35 }), belt = std({ color: 0x7c7550, roughness: 0.95 }, 'cloth');
+    const box = (w, h, d, m, x, y, z, p = g) => { const q = new THREE.Mesh(rbox(w, h, d), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
     const cyl = (r, h, m, x, y, z, p = g, r2 = r, n = 18) => { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r2, h, n), m); q.position.set(x, y, z); q.castShadow = true; p.add(q); return q; };
     this.lit = { value: 0 }; const tex = atlas();
     const face = this.face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.02 });
     const nm = this.nm = new THREE.MeshStandardMaterial({ color: 0xf2f2dc, roughness: 0.5, emissive: 0xf2f2dc, emissiveIntensity: 0.05, side: THREE.DoubleSide });
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x000000, transparent: true, opacity: 0.045, roughness: 0.03, depthWrite: false, envMapIntensity: 0.7 });
+    const panelM = std({ color: 0x232527, roughness: 0.78 }, 'crackle');
     // --- quadre
     const P = this.panel = new THREE.Group(); P.position.set(0, 0.36, -0.36); P.rotation.x = -0.12; g.add(P);
     const sh = new THREE.Shape(); sh.moveTo(-0.375, -0.21); sh.lineTo(-0.39, 0.03); sh.quadraticCurveTo(-0.37, 0.12, -0.24, 0.158); sh.quadraticCurveTo(0, 0.20, 0.24, 0.158); sh.quadraticCurveTo(0.37, 0.12, 0.39, 0.03); sh.lineTo(0.375, -0.21); sh.closePath();
-    const pm = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: false, curveSegments: 20 }), std({ color: 0x1b1d1f, roughness: 0.88 })); pm.position.z = -0.008; pm.receiveShadow = true; P.add(pm);
+    const pm = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: false, curveSegments: 20 }), panelM); pm.position.z = -0.008; pm.receiveShadow = true; P.add(pm);
     const hands = this.h = {};
     const uvCell = (geo, i) => { const u = geo.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, (i % COLS + u.getX(k)) / COLS, 1 - (Math.floor(i / COLS) + 1 - u.getY(k)) / ROWS); return geo; };
     const bez = std({ color: 0x0d0e0f, roughness: 0.45, metalness: 0.3 });
@@ -92,13 +95,13 @@ export class Cockpit {
     this.dgU = { h: { value: 0 } }; const dgm = new THREE.Mesh(new THREE.CircleGeometry(0.0405, 48), gyroMat(ds, 'uniform float h; void main(){ vec3 col = vec3(.012); float x = asin(clamp(q.x, -1., 1.)) * .125; if (abs(q.y + .05) < .42) col = texture2D(t, vec2(h + x, (q.y + .47) / .84)).rgb * (1. - q.x * q.x * .7); if (abs(q.x) < .012 && abs(q.y + .05) < .46) col = vec3(.95, .9, .8); gl_FragColor = vec4(col * col * (L * .9 + E * 1.6), 1.); }', this.dgU)); dgm.position.z = 0.0025; dg.add(dgm);
     // etiquetes
     const lab = (t, x, y, w, parent = P, z = 0.0015, col = '#d9dcc8') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.16), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.8, map: strip(512, 82, (c, W, H) => { c.fillStyle = col; c.font = '600 58px "Avenir Next Condensed", Arial Narrow, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, W / 2, H / 2); }) })); m.position.set(x, y, z); parent.add(m); return m; };
-    lab('DIRECTIONAL GYRO', -0.058, y1 - 0.034, 0.07); lab('ARTIFICIAL HORIZON', 0.057, y1 - 0.034, 0.075); lab('P-51D-25-NA   ·   EC-P51   ·   VNE 505 MPH', -0.07, -0.082, 0.17);
+    lab('DIRECTIONAL GYRO', -0.058, y1 - 0.034, 0.07); lab('ARTIFICIAL HORIZON', 0.057, y1 - 0.034, 0.075);
     // llums de tren
     this.lamps = [[0x20ff50, -0.075], [0xff2a18, -0.045]].map(([c, x]) => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.18), emissive: c, emissiveIntensity: 0, roughness: 0.2 }); const l = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 14, 10), m); l.position.set(x, y3 - 0.012, 0.003); P.add(l); return m; }); lab('GEAR  SAFE  UNSAFE', -0.06, y3 - 0.03, 0.075);
     this.warn = new THREE.MeshStandardMaterial({ color: 0x3a0a06, emissive: 0xff3010, emissiveIntensity: 0 }); const wl = new THREE.Mesh(new THREE.SphereGeometry(0.006, 12, 8), this.warn); wl.position.set(0.0, y3 - 0.012, 0.003); P.add(wl); lab('ENGINE', 0.0, y3 - 0.03, 0.04);
     // --- pantalla antienlluernament i visor K-14
     const co = new THREE.Mesh(surf(24, 6, (u, v) => { const a = lerp(-1, 1, u); return [a * 0.375, 0.365 + 0.19 * Math.sqrt(1 - a * a * 0.72) + v * 0.012, lerp(-0.29, -0.62, v)]; }), black); co.castShadow = co.receiveShadow = true; g.add(co);
-    box(0.13, 0.055, 0.12, black, 0, 0.575, -0.42); box(0.05, 0.05, 0.1, black, -0.05, 0.60, -0.42); cyl(0.027, 0.02, steel, 0.018, 0.61, -0.42); const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.12, 6, 12).rotateZ(Math.PI / 2), leather); pad.position.set(0, 0.578, -0.345); g.add(pad);
+    const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.12, 6, 12).rotateZ(Math.PI / 2), leather); pad.position.set(0, 0.578, -0.345); g.add(pad);
     const rg = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.095), new THREE.MeshPhysicalMaterial({ color: 0xcfe8d8, transparent: true, opacity: 0.07, roughness: 0.02, side: THREE.DoubleSide, depthWrite: false })); rg.position.set(0.015, 0.665, -0.44); rg.rotation.x = -0.75; rg.renderOrder = 6; g.add(rg);
     // retícula col·limada: només es veu a través del vidre
     this.ret = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.095), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { on: { value: 1 }, b: { value: 1 } }, vertexShader: 'varying vec3 v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); v = mat3(inverse(viewMatrix)) * p.xyz; gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 v; uniform float on, b; uniform mat3 Q; void main(){ vec3 d = normalize(Q * v); vec2 p = vec2(d.x, d.y - .0) / -d.z * 1000.; float r = length(p), w = fwidth(r) * 1.1; float c = 1. - smoothstep(0., w, abs(r - 46.)); c = max(c, 1. - smoothstep(1.6, 1.6 + w, r)); for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472 + .5236; vec2 e = vec2(cos(a), sin(a)) * 24.; c = max(c, 1. - smoothstep(1.3, 1.3 + w, length(p - e))); } gl_FragColor = vec4(vec3(1., .42, .08) * c * on * b, 1.); }' })); this.ret.material.uniforms.Q = this.Q = { value: new THREE.Matrix3() }; this.ret.position.copy(rg.position); this.ret.rotation.copy(rg.rotation); this.ret.renderOrder = 7; g.add(this.ret);
@@ -129,6 +132,7 @@ export class Cockpit {
     put(new THREE.TorusGeometry(0.105, 0.008, 8, 32), strap, 0, 0.835, 0.498, 0.95, 1.06, 1, Math.PI / 2 + 0.12);
     for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 18), dark, s * 0.1, 0.785, 0.505, 1, 1, 1, 0, Math.PI / 2); put(new THREE.TorusGeometry(0.029, 0.006, 8, 20), steel, s * 0.036, 0.828, 0.392, 1.15, 0.9, 1); put(new THREE.SphereGeometry(0.028, 14, 10), lens, s * 0.036, 0.828, 0.394, 1.12, 0.88, 0.4); put(new THREE.BoxGeometry(0.036, 0.36, 0.012), strap, s * 0.085, 0.44, 0.425, 1, 1, 1, 0.08); }
     for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.3, 6, 12), suit); a.position.set(s * 0.215, 0.41, 0.42); a.rotation.set(0.95, 0, s * 0.16); pl.add(a); } pl.traverse(o => { o.castShadow = true; }); this.s = {};
+    mustangKit(g, { black, green, dgreen, steel, leather, red, yellow, knob, belt, nm, panel: panelM, gap: std({ color: 0x050506, roughness: 0.95 }), rubber: std({ color: 0x1d1e1c, roughness: 0.85 }, 'rubber'), wood: std({ color: 0x3a3226, roughness: 0.8 }), metal: std({ color: 0x777b7d, metalness: 0.85, roughness: 0.5 }, 'metal'), paper: std({ color: 0xd8d2bd, roughness: 0.9 }), lens: std({ color: 0x0c1a18, roughness: 0.05, metalness: 0.4 }) });
     this.lampL = new THREE.PointLight(0xff5a30, 0, 1.2, 2); this.lampL.position.set(0, 0.62, 0.05); g.add(this.lampL);
   }
   update(ac, wx, dt, hour, amb, night, inside, headingMag, q) {

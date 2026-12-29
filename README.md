@@ -16,6 +16,16 @@ npm start
 
 En volar, el detall fi del terreny (PNOA) es baixa d'internet i queda desat a `data/`. Sense connexió es vola igual, amb imatge de satèl·lit menys detallada.
 
+### Ciutats en 3D (opcional)
+
+```bash
+npm run city
+```
+
+Baixa del Cadastre (uns 140 MB) la planta i els pisos de cada edifici de Barcelona i l'entorn, Girona, Tarragona, Lleida i Palma, i en munta gairebé 800.000 volums. Ocupa uns 3 GB a `data/`; un cop acabat, `data/cadastre` (2,2 GB) es pot esborrar. Després, reinicia el simulador.
+
+La planta i el nombre de pisos són reals i les teulades porten l'ortofoto. L'alçada es calcula a partir dels pisos, i les façanes són generades, no fotografiades. No es fa servir Google Earth perquè les [Photorealistic 3D Tiles no estan disponibles](https://developers.google.com/maps/comms/eea/map-tiles) per a comptes de facturació de l'Espai Econòmic Europeu.
+
 ## Comandament (SteelSeries Nimbus+)
 
 | Control | Acció |
@@ -59,6 +69,6 @@ npm test
 
 ## Dades
 
-Relleu: AWS Terrain Tiles (Mapzen). Ortofoto: PNOA, © Instituto Geográfico Nacional de España (CC BY 4.0). Satèl·lit: Sentinel-2 cloudless, © EOX. Aeroports: OurAirports. Meteorologia: Open-Meteo. Motor 3D: three.js.
+Relleu: AWS Terrain Tiles (Mapzen). Ortofoto: PNOA, © Instituto Geográfico Nacional de España (CC BY 4.0). Satèl·lit: Sentinel-2 cloudless, © EOX. Edificis: Dirección General del Catastro (dades transformades). Aeroports: OurAirports. Meteorologia: Open-Meteo. Motor 3D: three.js.
 
 El model de vol és una aproximació per a simulació i no serveix per a formació aeronàutica.

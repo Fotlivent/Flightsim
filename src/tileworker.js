@@ -26,6 +26,17 @@ async function loadImg(z, x, y) {
   const r = await fetch(`/tiles/img/${z}/${x}/${y}.jpg`); if (!r.ok) return null;
   return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
 }
+// Edificis d'una rajola: hi suma la cota del terreny i en deixa un mapa d'altures per als xocs.
+const UNIT = { 16: 0.02, 15: 0.02, 14: 0.04, 13: 0.08 }, TOP = 128;
+async function loadCity(z, x, y, H) {
+  const r = await fetch(`/tiles/bld/${z}/${x}/${y}.bin`); if (!r.ok) return null; const buf = await r.arrayBuffer(), [nv, ni, np] = new Uint32Array(buf, 0, 3); if (!nv) return null;
+  const a = new Int16Array(buf, 12, nv * 4).slice(), b = new Uint8Array(buf, 12 + nv * 8, nv * 4).slice(), I = new Uint32Array(buf, 12 + nv * 12, ni), P = new Int32Array(buf, 12 + nv * 12 + ni * 4, np * 3), i = nv < 65536 ? Uint16Array.from(I) : I.slice(), h = new Float32Array(nv), u = UNIT[z];
+  const W0 = (p, q) => toWorld(tileLon(x + p, z), tileLat(y + q, z)), c = W0(0.5, 0.5), e = W0(1, 0.5), f = W0(0.5, 1), ax = (e[0] - c[0]) * 2, az = (e[1] - c[1]) * 2, bx = (f[0] - c[0]) * 2, bz = (f[1] - c[1]) * 2, D = ax * bz - az * bx, m = [bz / D, -bx / D, -az / D, ax / D];
+  const at = (X, Z) => { const s = Math.min(N - 0.001, Math.max(0, (X * m[0] + Z * m[1] + 0.5) * N)), t = Math.min(N - 0.001, Math.max(0, (X * m[2] + Z * m[3] + 0.5) * N)), p = s | 0, q = t | 0, k = s - p, l = t - q, o = q * W + p; return (H[o] * (1 - k) + H[o + 1] * k) * (1 - l) + (H[o + W] * (1 - k) + H[o + W + 1] * k) * l; };
+  for (let k = 0; k < np; k++) { const y0 = at(P[k * 3] * u, P[k * 3 + 1] * u) / u, end = k + 1 < np ? P[k * 3 + 5] : nv; for (let v = P[k * 3 + 2]; v < end; v++) { h[v] = a[v * 4 + 1] * u; a[v * 4 + 1] = Math.min(32767, a[v * 4 + 1] + y0); } }
+  const top = new Float32Array(z >= 15 ? TOP * TOP : 0).fill(-1e4); if (z >= 15) for (let k = 0; k < ni; k += 3) { if (b[i[k] * 4 + 2]) continue; const q = [0, 1, 2].map(j => { const o = i[k + j] * 4, X = a[o] * u, Z = a[o + 2] * u; return [(X * m[0] + Z * m[1] + 0.5) * TOP, (X * m[2] + Z * m[3] + 0.5) * TOP]; }), [A, B, C] = q, d = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]); if (Math.abs(d) < 1e-6) continue; const Y = a[i[k] * 4 + 1] * u, x0 = Math.max(0, Math.ceil(Math.min(A[0], B[0], C[0]) - 0.5)), x1 = Math.min(TOP - 1, Math.max(A[0], B[0], C[0]) - 0.5), y1 = Math.min(TOP - 1, Math.max(A[1], B[1], C[1]) - 0.5); for (let j = Math.max(0, Math.ceil(Math.min(A[1], B[1], C[1]) - 0.5)); j <= y1; j++) for (let n = x0; n <= x1; n++) { const px = n + 0.5 - A[0], py = j + 0.5 - A[1], s = (px * (C[1] - A[1]) - py * (C[0] - A[0])) / d, t = (py * (B[0] - A[0]) - px * (B[1] - A[1])) / d; if (s >= 0 && t >= 0 && s + t <= 1) top[j * TOP + n] = Math.max(top[j * TOP + n], Y); } }
+  return { a, b, h, i, u, top, m };
+}
 // Corba que acosta el color de l'ortofoto PNOA al de Sentinel-2 (ajustada amb parelles de rajoles).
 const LUT = [[0.9, 1.22, -6], [0.86, 1.2, -7], [0.8, 1.2, -4]].map(([g, p, o]) => Uint8ClampedArray.from({ length: 256 }, (_, i) => (i / 255) ** p * 255 * g + o));
 const rnd = s => { s = Math.imul(s ^ (s >>> 15), 2246822519); s = Math.imul(s ^ (s >>> 13), 3266489917); return ((s ^ (s >>> 16)) >>> 0) / 4294967296; };
@@ -107,6 +118,7 @@ async function build({ z, x, y }) {
   }
   // --- vegetació i edificis
   let trees = null, houses = null;
+  const city = z >= 13 && has?.['bld' + z]?.has(`${x}/${y}`) ? await loadCity(z, x, y, heights) : null;
   if (z === 15) {
     const T = [], H = [], size = Math.abs(P[(M + M - 2) * 3] - P[(M + 1) * 3]), mpp = size / TEX;
     const hAt = (i, j) => { const a = i * st, b = j * st, i0 = Math.min(N - 1, a | 0), j0 = Math.min(N - 1, b | 0), f = a - i0, g = b - j0, o = j0 * W + i0; return (heights[o] * (1 - f) + heights[o + 1] * f) * (1 - g) + (heights[o + W] * (1 - f) + heights[o + W + 1] * f) * g; };
@@ -130,13 +142,13 @@ async function build({ z, x, y }) {
       if (g > r * 1.0 && g > bl * 1.12 && l < 215 && T.length < 3000 * 5) { if (aps.length && near(ccx + qx, ccz + qz)) continue; const n = nor[((j * st | 0) * W + (i * st | 0)) * 4 + 1]; if (n < 80) continue; T.push(qx, hAt(i, j), qz, 5 + rnd(sd + 2) * 6, l / 215); }
       else {
         const k = (j / B | 0) * (TEX / B) + (i / B | 0), d = dens[k];
-        if (d > 0.13 && r > g * 1.1 && r > 85 && r > bl * 1.15 && rnd(sd + 3) < 0.75 && H.length < 2600 * 8) { if (aps.length && near(ccx + qx, ccz + qz)) continue; const big = Math.min(1, Math.max(0, (d - 0.22) * 4)); H.push(qx, hAt(i, j), qz, 8 + rnd(sd + 4) * 5 + big * 4, 5 + rnd(sd + 5) * 3 + big * (7 + rnd(sd + 6) * 7), ori[k], (r << 16 | g << 8 | bl), 0); }
+        if (!city && d > 0.13 && r > g * 1.1 && r > 85 && r > bl * 1.15 && rnd(sd + 3) < 0.75 && H.length < 2600 * 8) { if (aps.length && near(ccx + qx, ccz + qz)) continue; const big = Math.min(1, Math.max(0, (d - 0.22) * 4)); H.push(qx, hAt(i, j), qz, 8 + rnd(sd + 4) * 5 + big * 4, 5 + rnd(sd + 5) * 3 + big * (7 + rnd(sd + 6) * 7), ori[k], (r << 16 | g << 8 | bl), 0); }
       }
     }
     trees = new Float32Array(T); houses = new Float32Array(H);
   }
   const bitmap = await createImageBitmap(im, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  return { pos, nor, heights, lo, hi, cx: ccx, cz: ccz, rad, bitmap, trees, houses, leaf: fine && !got };
+  return { pos, nor, heights, lo, hi, cx: ccx, cz: ccz, rad, bitmap, trees, houses, city, leaf: fine && !got };
 }
 // La llenç és compartit: una rajola cada vegada.
 let chain = Promise.resolve();
@@ -146,6 +158,6 @@ self.onmessage = e => {
   chain = chain.then(async () => {
     let r; try { r = await build(m); } catch (err) { r = { error: String(err) }; }
     r.key = m.key;
-    self.postMessage(r, [r.pos?.buffer, r.nor?.buffer, r.heights?.buffer, r.bitmap, r.trees?.buffer, r.houses?.buffer].filter(Boolean));
+    self.postMessage(r, [r.pos?.buffer, r.nor?.buffer, r.heights?.buffer, r.bitmap, r.trees?.buffer, r.houses?.buffer, r.city?.a.buffer, r.city?.b.buffer, r.city?.h.buffer, r.city?.i.buffer, r.city?.top.buffer].filter(Boolean));
   });
 };

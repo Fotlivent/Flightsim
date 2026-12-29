@@ -8,6 +8,7 @@
     "start": "node server.mjs --open",
     "serve": "node server.mjs",
     "data": "node tools/fetch-data.mjs",
+    "city": "node tools/fetch-buildings.mjs && node --max-old-space-size=3500 tools/build-city.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": {

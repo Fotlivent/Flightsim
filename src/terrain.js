@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { U, COMMON, ghash } from './glsl.js';
 import { toLonLat, lonTile, latTile, tileLat, tileLon, toWorld } from './geo.js';
 import { AIRPORTS, PLACES } from './airports.js';
+import { cityMesh } from './city.js';
 const N = 64, W = N + 1;
 const WIDE = [-4.5, 35.8, 9.0, 46.2];
 
@@ -121,12 +122,13 @@ export class Terrain {
       for (const t of list) { if (this.busy >= this.workers.length * 2) break; const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a)); w.load++; this.busy++; t.state = 2; this.queue.delete(t.key); w.postMessage({ key: t.key, z: t.z, x: t.x, y: t.y }); }
     }
     // com a molt dues pujades a la GPU per fotograma: sense estrebades
-    const quota = this.booting ? 12 : 2; for (let i = 0; i < quota && this.ready.length; i++) this.accept(this.ready.shift());
+    const quota = this.booting ? 12 : 2; for (let i = 0; i < quota && this.ready.length; i++) { const r = this.ready.shift(); this.accept(r); if (r.city && !this.booting) break; }
     for (const t of this.tiles.values()) if (t.mesh) t.mesh.visible = false;
+    vis.sort((a, b) => a.d - b.d); let rank = -1; // de prop a lluny: la GPU descarta el que queda tapat
     for (const t of vis) {
-      const m = t.mesh; m.visible = true; m.position.set(t.cx - cam[0], -cam[1], t.cz - cam[2]);
+      const m = t.mesh; m.renderOrder = rank += 0.001; if (t.extra) for (const e of t.extra) e.renderOrder = e.city ? rank - 0.0005 : rank; m.visible = true; m.position.set(t.cx - cam[0], -cam[1], t.cz - cam[2]);
       if (t.mix < 1) { t.mix = Math.min(1, t.mix + dt * 1.8); m.material.uniforms.uMix.value = t.mix; }
-      if (t.extra) for (const e of t.extra) e.visible = e.kind ? this.far > 0 : this.far > 0;
+      if (t.extra) for (const e of t.extra) e.visible = e.city || this.far > 0;
     }
     if (this.frame % 30 === 0) this.evict();
     PLACES.forEach((p, i) => { if (i < 48) this.cities[i].set(p.x - cam[0], p.z - cam[2], p.r * 1.25, 0); });
@@ -155,8 +157,9 @@ export class Terrain {
     const p = t.parent, par = p?.tex, m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...U, uCity: { value: this.cities }, uMap: { value: tex }, uPar: { value: par || this.white }, uPT: { value: new THREE.Vector4((t.x & 1) / 2, (t.y & 1) / 2, 0.5, 0) }, uMix: { value: par && !this.booting ? 0 : 1 }, uFine: { value: t.z >= 13 ? 1 : 0 } } });
     t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
     const mesh = t.mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.renderer.initTexture(tex);
+    if (r.city) { t.hi += 90; t.top = r.city.top; t.extra = [cityMesh(t, r.city, tex, new THREE.Vector4(...r.city.m), 11000)]; mesh.add(t.extra[0]); }
     if (r.trees?.length || r.houses?.length) {
-      t.extra = [];
+      t.extra ||= [];
       const add = (base, mat, arr, st, f, kind) => { const n = arr.length / st; if (!n) return; const ig = new THREE.InstancedBufferGeometry(); ig.index = base.index; ig.setAttribute('position', base.attributes.position); ig.setAttribute('normal', base.attributes.normal); const A = new Float32Array(n * 4), B = new Float32Array(n * 4); for (let i = 0; i < n; i++) f(arr, i * st, A, B, i * 4); ig.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); ig.setAttribute('aC', new THREE.InstancedBufferAttribute(B, 4)); ig.instanceCount = n; ig.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(ig, mat); q.frustumCulled = false; q.kind = kind; mesh.add(q); t.extra.push(q); };
       add(this.gTree, this.mTree, r.trees, 5, (a, i, A, B, o) => { A[o] = a[i]; A[o + 1] = a[i + 1]; A[o + 2] = a[i + 2]; A[o + 3] = a[i + 3]; B[o] = a[i + 4]; }, 0);
       add(this.gHouse, this.mHouse, r.houses, 8, (a, i, A, B, o) => { A[o] = a[i]; A[o + 1] = a[i + 1]; A[o + 2] = a[i + 2]; A[o + 3] = a[i + 3]; B[o] = a[i + 5]; B[o + 1] = a[i + 4]; B[o + 2] = a[i + 6]; }, 1);
@@ -168,7 +171,7 @@ export class Terrain {
     const old = [...this.tiles.values()].filter(t => t.z > 7 && t.used < this.frame - 90 && !t.kids).sort((a, b) => a.used - b.used);
     for (const t of old) {
       if (live < 300) break; const p = t.parent; if (!p?.kids || p.kids.some(k => k.used >= this.frame - 90 || k.kids || k.state === 2)) continue;
-      for (const k of p.kids) { if (k.mesh) { for (const e of k.extra || []) e.geometry.dispose(); k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
+      for (const k of p.kids) { if (k.mesh) { for (const e of k.extra || []) { e.geometry.dispose(); if (e.city) e.material.dispose(); } k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
     }
   }
   // Altura exacta de la malla més detallada carregada en un punt.
@@ -180,6 +183,8 @@ export class Terrain {
     this.last = t; const s = 2 ** (20 - t.z), a = (X / s - t.x) * N, b = (Y / s - t.y) * N, i = Math.min(N - 1, a | 0), j = Math.min(N - 1, b | 0), f = a - i, g = b - j, H = t.heights, o = j * W + i;
     return f + g > 1 && f > g || f >= g ? H[o] + (H[o + 1] - H[o]) * f + (H[o + W + 1] - H[o + 1]) * g : H[o] + (H[o + W] - H[o]) * g + (H[o + W + 1] - H[o + W]) * f;
   }
+  // Cota de la teulada en un punt (o −1e4 si no hi ha cap edifici).
+  roof(x, z) { this.height(x, z); const t = this.last; if (!t?.top?.length) return -1e4; const [lon, lat] = toLonLat(x, z), a = (lonTile(lon, t.z) - t.x) * 128, b = (latTile(lat, t.z) - t.y) * 128; return a >= 0 && b >= 0 && a < 128 && b < 128 ? t.top[(b | 0) * 128 + (a | 0)] : -1e4; }
   get loading() { return this.want; }
 }
 const S = new THREE.Sphere();

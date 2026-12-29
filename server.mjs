@@ -30,10 +30,10 @@ function streamTile(z, x, y, file) {
 }
 async function manifest() {
   const out = {};
-  for (const [k, z] of [['dem', 11], ['dem', 12], ['img', 12], ['img', 13]]) {
+  for (const [k, z] of [['dem', 11], ['dem', 12], ['img', 12], ['img', 13], ['bld', 13], ['bld', 14], ['bld', 15], ['bld', 16]]) {
     const list = [];
     const dir = path.join(ROOT, 'data', k, String(z));
-    for (const x of await fs.readdir(dir).catch(() => [])) for (const f of await fs.readdir(path.join(dir, x))) if (/^\d+\.(png|jpg)$/.test(f)) list.push(`${x}/${parseInt(f)}`);
+    for (const x of await fs.readdir(dir).catch(() => [])) for (const f of await fs.readdir(path.join(dir, x))) if (/^\d+\.(png|jpg|bin)$/.test(f)) list.push(`${x}/${parseInt(f)}`);
     out[k + z] = list;
   }
   return JSON.stringify(out);
@@ -44,12 +44,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return send(405);
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).slice(1) || 'index.html';
     if (p === 'tiles/manifest.json') return send(200, await manifest(), MIME['.json']);
-    const m = p.match(/^tiles\/(dem|img)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(png|jpg)$/);
+    const m = p.match(/^tiles\/(dem|img|bld)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(png|jpg|bin)$/);
     if (m) {
       const [, kind, z, x, y, ext] = m, file = path.join(ROOT, 'data', kind, z, x, `${y}.${ext}`);
       let b = await fs.readFile(file).catch(() => null);
       if (!b && kind === 'img' && +z >= 14 && +z <= 18) b = await streamTile(+z, +x, +y, file).catch(() => null);
-      return b?.length ? send(200, b, MIME['.' + ext], 'public, max-age=604800') : send(404);
+      return b?.length ? send(200, b, MIME['.' + ext] || 'application/octet-stream', 'public, max-age=604800') : send(404);
     }
     p = path.posix.normalize(p);
     if (!PUBLIC.some(a => p === a || (a.endsWith('/') && p.startsWith(a)))) return send(404);
