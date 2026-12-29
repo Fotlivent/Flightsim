@@ -1,0 +1,19 @@
+{
+  "name": "mustang-catalunya",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulador de vol del P-51D Mustang sobre Catalunya i les Illes Balears",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs --open",
+    "serve": "node server.mjs",
+    "data": "node tools/fetch-data.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+// Uniformes compartits per tot el món + GLSL comú: atmosfera, boirina, ombra de núvols.
+export const U = {
+  uSun: { value: new THREE.Vector3(0.5, 0.6, 0.3) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uAmb: { value: new THREE.Color(0.2, 0.3, 0.5) },
+  uSky: { value: null }, uCamH: { value: 1000 }, uHaze: { value: 6e-5 }, uTime: { value: 0 }, uOrg: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector3(5, 0, 5) },
+  uCMap: { value: null }, uCOff: { value: new THREE.Vector2() }, uCov: { value: 0.3 }, uCBase: { value: 1500 }, uCTop: { value: 2500 }, uSnow: { value: 2900 }, uWet: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 },
+  uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShOn: { value: 0 }, uNoise: { value: null },
+};
+export const COMMON = /* glsl */`
+precision highp float; precision highp sampler3D;
+uniform vec3 uSun, uSunCol, uAmb, uWind; uniform vec4 uOrg; uniform vec2 uCOff;
+uniform sampler2D uSky, uCMap, uShTex, uNoise; uniform mat4 uShMat;
+uniform float uCamH, uHaze, uTime, uCov, uCBase, uCTop, uSnow, uWet, uNight, uFlash, uShOn;
+const float PI = 3.14159265, RE = 6371000.0;
+vec2 skyUV(vec3 d){
+  float el = asin(clamp(d.y, -1., 1.)), v = 0.5 + 0.5 * sign(el) * sqrt(abs(el) / (PI * .5));
+  vec2 a = normalize(d.xz + 1e-6), s = normalize(uSun.xz + 1e-6);
+  return vec2(acos(clamp(dot(a, s), -1., 1.)) / PI, v);
+}
+vec3 skyCol(vec3 d){ return texture2D(uSky, skyUV(d)).rgb; }
+// Cobertura local dels cúmuls; o = desplaçament (m) respecte a l'origen flotant.
+float coverAt(vec2 p){ float n = texture2D(uCMap, (p + uOrg.xy - uCOff) / 72000.).r; return clamp((n - (1. - uCov)) / max(.12, .55 * uCov), 0., 1.); }
+float cloudShadow(vec3 p){
+  float t = (mix(uCBase, uCTop, .3) - (p.y + uCamH)) / max(uSun.y, .12); if (t < 0.) return 1.;
+  float c = coverAt(p.xz + uSun.xz * t); return 1. - .82 * smoothstep(.04, .4, c) * smoothstep(.02, .12, uSun.y);
+}
+// Boirina exponencial amb l'altura; retorna color final.
+vec3 haze(vec3 col, vec3 P){
+  float d = length(P); vec3 v = P / d; float h0 = uCamH, h1 = max(0., uCamH + P.y + dot(P.xz, P.xz) / (2. * RE)), H = 1700.;
+  float dh = h1 - h0, a = abs(dh) < 1. ? exp(-h0 / H) : H * (exp(-h0 / H) - exp(-h1 / H)) / dh;
+  float od = d * (uHaze * a + 3.2e-6 * exp(-min(h0, h1) / 8000.));
+  vec3 T = exp(-od * vec3(.82, 1., 1.28));
+  vec3 s = skyCol(normalize(vec3(v.x, max(v.y, .012), v.z)));
+  return col * T + s * (1. - T);
+}
+float acShadow(vec3 P){
+  if (uShOn < .5) return 1.; vec4 s = uShMat * vec4(P, 1.); if (abs(s.x) > 1. || abs(s.y) > 1.) return 1.;
+  vec2 t = s.xy * .5 + .5; float e = 1.5 / 512. + clamp(-s.z, 0., 1.) * .02, m = 0.; for (int i = 0; i < 9; i++) m += texture2D(uShTex, t + vec2(float(i % 3 - 1), float(i / 3 - 1)) * e).r;
+  return 1. - .8 * m / 9.;
+}
+`;
+export const ghash = /* glsl */`
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;

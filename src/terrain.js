@@ -1,0 +1,187 @@
+import * as THREE from 'three';
+import { U, COMMON, ghash } from './glsl.js';
+import { toLonLat, lonTile, latTile, tileLat, tileLon, toWorld } from './geo.js';
+import { AIRPORTS, PLACES } from './airports.js';
+const N = 64, W = N + 1;
+const WIDE = [-4.5, 35.8, 9.0, 46.2];
+
+const VERT = COMMON + /* glsl */`
+attribute vec4 nrm; varying vec3 vP, vN; varying vec2 vUv; varying float vH, vCity; uniform vec4 uCity[48];
+void main(){
+  vUv = uv; vN = nrm.xyz; vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vCity = 0.;
+  if (uNight > .01) for (int i = 0; i < 48; i++) { vec2 d = (w.xz - uCity[i].xy) / uCity[i].z; vCity += exp(-dot(d, d)); }
+  w.y -= dot(w.xz, w.xz) / (2. * RE); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const FRAG = COMMON + ghash + /* glsl */`
+uniform sampler2D uMap, uPar; uniform vec4 uPT; uniform float uMix, uFine; varying vec3 vP, vN; varying vec2 vUv; varying float vH, vCity;
+vec3 waterN(vec2 p, float d){
+  float w = clamp(length(uWind.xz) / 14., .12, 1.6); vec2 dir = uWind.xz * .12; vec3 n = vec3(0.);
+  float f1 = 1. / (1. + d * .0012), f2 = 1. / (1. + d * .00022), f3 = 1. / (1. + d * .00003);
+  n.xz += (texture2D(uNoise, (p + dir * uTime * 2.) / 23.).xy - .5) * .5 * f1;
+  n.xz += (texture2D(uNoise, (p.yx - dir.yx * uTime * 1.3) / 61.).xy - .5) * .7 * f1;
+  n.xz += (texture2D(uNoise, (p + dir * uTime * 5.) / 310.).xy - .5) * .8 * f2;
+  n.xz += (texture2D(uNoise, (p - dir.yx * uTime * 4.) / 2350.).xy - .5) * .5 * f3;
+  n.xz *= w; n.y = 1.; return normalize(n);
+}
+void main(){
+  vec4 t = texture2D(uMap, vUv); if (uMix < 1.) t = mix(texture2D(uPar, vUv * uPT.z + uPT.xy), t, uMix);
+  float d = length(vP); vec3 V = vP / d, n = normalize(vN); vec2 wp = vP.xz + uOrg.zw; // coordenades mòdul 65.536 m
+  float sh = cloudShadow(vP) * acShadow(vP); vec3 col; float land = smoothstep(.35, .65, t.a);
+  vec3 alb = t.rgb * 1.55;
+  if (land > 0.) {
+    float nr = 1. / (1. + d / 420.);
+    if (nr > .06) { // microdetall procedimental a prop del terra
+      vec3 a = texture2D(uNoise, wp / 7.3).rgb, b = texture2D(uNoise, wp / 41.).rgb, c = texture2D(uNoise, wp / 1.7).rgb;
+      float k = (a.b - .5) * .8 + (b.b - .5) * .7 + (c.b - .5) * .7 * smoothstep(.4, .9, nr); alb *= 1. + k * nr * 1.05;
+      n = normalize(n + vec3(a.x - .5, 0., a.y - .5) * .5 * nr);
+    }
+    float sn = smoothstep(uSnow - 90., uSnow + 260., vH + (texture2D(uNoise, wp / 900.).b - .5) * 420. + (n.y - .8) * 500.) * smoothstep(.45, .72, n.y);
+    alb = mix(alb, vec3(.86, .9, .96), sn * .93); alb *= 1. - .3 * uWet * (1. - sn);
+    float nl = max(dot(n, uSun), 0.), flat_ = max(uSun.y, 0.);
+    vec3 L = uSunCol * mix(nl, flat_, .25) * sh + uAmb * (.55 + .45 * n.y) + uFlash * vec3(.5, .55, .7);
+    col = alb * L;
+    if (uNight > .01) { // enllumenat urbà
+      float lum = dot(t.rgb, vec3(.33)); vec2 c = floor(wp / 26.), f = fract(wp / 26.) - .5; float r = h21(c);
+      float pt = smoothstep(.22, .0, length(f + (vec2(r, fract(r * 7.)) - .5) * .5)) * step(.45, r), far = smoothstep(900., 5000., d);
+      float ds = texture2D(uNoise, wp / 2900.).b * .6 + texture2D(uNoise, wp / 640.).b * .7; // densitat per barris
+      float urb = smoothstep(.12, .75, vCity) * smoothstep(.06, .17, lum) * smoothstep(1.08, .98, t.g / max(t.r, .01)) * smoothstep(.35, .95, ds);
+      vec2 w2 = mat2(.707, .707, -.707, .707) * wp / 92. + (texture2D(uNoise, wp / 1700.).rg - .5) * 5.; vec2 c2 = floor(w2), f2 = fract(w2) - .5; float r2 = h21(c2 + 7.); float px = clamp(d / 30000., .07, .3); // punts agrupats, de lluny
+      float pf = smoothstep(px, px * .25, length(f2 + (vec2(r2, fract(r2 * 7.)) - .5) * .8)) * step(.5, r2) * (.35 + 1.6 * r2 * r2) * smoothstep(26000., 9000., d);
+      col += uNight * urb * mix(vec3(1., .62, .28), vec3(1., .86, .68), step(.75, fract(r * 13.))) * mix(pt * 1.2, .016 + pf * .34, far) * .5;
+    }
+  }
+  if (land < 1.) {
+    vec3 wn = waterN(wp, d), R = reflect(V, wn); R.y = abs(R.y) + .015; float c = max(dot(-V, wn), .02), F = .02 + .98 * pow(1. - c, 5.) ; F = mix(F, min(F, .55), smoothstep(200., 9000., d) * clamp(length(uWind.xz) / 12., 0., 1.));
+    vec3 H = normalize(uSun - V); float s = max(dot(wn, H), 0.), rough = mix(420., 60., clamp(d / 20000. + length(uWind.xz) * .02, 0., 1.));
+    vec3 shallow = t.rgb * 1.5, deep = vec3(.006, .032, .058); float sl = smoothstep(.035, .16, t.g);
+    vec3 body = mix(deep, shallow * vec3(.55, 1.05, 1.), sl * .85) * (uAmb * .9 + uSunCol * max(uSun.y, 0.) * .75 * sh);
+    float w = length(uWind.xz), fo = texture2D(uNoise, (wp + uWind.xz * uTime * .25) / 37.).b * texture2D(uNoise, wp.yx / 171.).b;
+    float foam = smoothstep(.62 - .024 * clamp(w - 6., 0., 14.), .72, fo * 1.75) * smoothstep(6., 13., w) / (1. + d * .00035);
+    vec3 W = body * (1. - F) + skyCol(R) * F + uSunCol * pow(s, rough) * rough * .011 * sh * smoothstep(-.02, .05, uSun.y);
+    W = mix(W, (uSunCol * uSun.y * sh + uAmb) * .8, clamp(foam, 0., 1.) * .75); col = mix(W, col, land);
+  }
+  gl_FragColor = vec4(haze(col, vP), 1.);
+}`;
+
+const INST_VERT = COMMON + /* glsl */`
+attribute vec4 aP; attribute vec4 aC; varying vec3 vC, vP, vN2; varying float vY; uniform float uKind, uFar;
+void main(){
+  vec3 o = (modelMatrix * vec4(aP.xyz, 1.)).xyz; float d = length(o), k = 1. - smoothstep(uFar * .7, uFar, d); vec3 p = position, n = normal;
+  if (uKind < .5) { p *= vec3(aP.w * .62, aP.w * k, aP.w * .62); vC = mix(vec3(.018, .035, .012), vec3(.05, .075, .02), aC.x); }
+  else { float c = cos(aC.x), s = sin(aC.x); p = vec3(p.x * aP.w, p.y * aC.y * k, p.z * aP.w * 1.15); p.xz = mat2(c, s, -s, c) * p.xz; n.xz = mat2(c, s, -s, c) * n.xz;
+    float u = aC.z; vec3 rf = vec3(floor(u / 65536.), floor(mod(u, 65536.) / 256.), mod(u, 256.)) / 255.; rf = pow(rf, vec3(2.2)) * 1.5; vC = normal.y > .3 ? rf : mix(vec3(.42, .36, .29), rf, .25); }
+  vY = position.y; vN2 = n; vec3 w = o + p; w.y -= dot(w.xz, w.xz) / (2. * RE) + (1. - k) * 1.; vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+  if (k <= 0.) gl_Position = vec4(2., 2., 2., 1.);
+}`;
+const INST_FRAG = COMMON + /* glsl */`
+varying vec3 vC, vP, vN2; varying float vY; uniform float uKind;
+void main(){ vec3 n = normalize(vN2); float s = cloudShadow(vP); vec3 c = vC * (uSunCol * max(dot(n, uSun), 0.) * s + uAmb * (.6 + .4 * n.y)) * (uKind < .5 ? .45 + .75 * vY : .6 + .4 * vY);
+  if (uKind < .5) c += vC * uSunCol * .12 * s; else if (uNight > .1) c += step(.5, fract(vY * 3.)) * step(abs(n.y), .3) * vec3(1., .65, .3) * .06 * uNight;
+  gl_FragColor = vec4(haze(c, vP), 1.); }`;
+
+export class Terrain {
+  constructor(scene, renderer, manifest, quality) {
+    this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
+    this.img12 = new Set(manifest.img12); this.tiles = new Map(); this.queue = new Map(); this.ready = []; this.busy = 0; this.K = quality.lod; this.maxZ = quality.maxZ; this.frame = 0; this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.renderer = renderer; this.far = quality.trees;
+    const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+    this.workers = Array.from({ length: n }, () => { const w = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' }); w.postMessage({ manifest }); w.load = 0; w.onmessage = e => { w.load--; this.busy--; this.ready.push(e.data); }; return w; });
+    // índexs i UV compartits
+    const uv = new Float32Array((W * W + 4 * W) * 2), idx = [];
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { uv[(j * W + i) * 2] = i / N; uv[(j * W + i) * 2 + 1] = j / N; }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * W + i; idx.push(a, a + W, a + W + 1, a, a + W + 1, a + 1); }
+    let s = W * W; const sk = (f, flip) => { for (let i = 0; i < W; i++) { const o = f(i); uv[(s + i) * 2] = uv[o * 2]; uv[(s + i) * 2 + 1] = uv[o * 2 + 1]; if (i < N) { const a = f(i), b = f(i + 1), c = s + i, d = s + i + 1; flip ? idx.push(a, c, d, a, d, b) : idx.push(a, d, c, a, b, d); } } s += W; };
+    sk(i => i, false); sk(i => (W - 1) * W + i, true); sk(i => i * W, true); sk(i => i * W + W - 1, false);
+    this.uv = new THREE.BufferAttribute(uv, 2); this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
+    this.cities = Array.from({ length: 48 }, () => new THREE.Vector4(1e9, 1e9, 1, 0));
+    this.white = new THREE.DataTexture(new Uint8Array([20, 40, 75, 255]), 1, 1); this.white.needsUpdate = true;
+    const inst = kind => new THREE.ShaderMaterial({ vertexShader: INST_VERT, fragmentShader: INST_FRAG, uniforms: { ...U, uKind: { value: kind }, uFar: { value: this.far } }, side: THREE.DoubleSide });
+    this.mTree = inst(0); this.mHouse = inst(1);
+    const tree = new THREE.ConeGeometry(0.5, 1, 6, 2); tree.translate(0, 0.45, 0); { const p = tree.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.3 && y < 0.6) { p.setX(i, p.getX(i) * 1.75); p.setZ(i, p.getZ(i) * 1.75); } } } tree.computeVertexNormals();
+    const house = new THREE.BoxGeometry(1, 1, 1); house.translate(0, 0.42, 0); this.gTree = tree; this.gHouse = house;
+    this.roots = []; const z = 6;
+    for (let y = Math.floor(latTile(WIDE[3], z)); y <= latTile(WIDE[1], z); y++) for (let x = Math.floor(lonTile(WIDE[0], z)); x <= lonTile(WIDE[2], z); x++) this.roots.push(this.node(z, x, y, null));
+    this.center = [0, 0, 0]; this.stats = { shown: 0, tiles: 0 };
+  }
+  node(z, x, y, parent) {
+    const [cx, cz] = toWorld(tileLon(x + 0.5, z), tileLat(y + 0.5, z)), [ex, ez] = toWorld(tileLon(x, z), tileLat(y, z)), rad = Math.hypot(ex - cx, ez - cz);
+    const t = { key: `${z}/${x}/${y}`, z, x, y, parent, cx, cz, rad, lo: 0, hi: 1500, state: 0, kids: null, mesh: null, used: 0, noSplit: false, born: 0 };
+    t.noSplit = z >= this.maxZ || (z >= 7 && z <= 9 && !inside(t, [-1.2, 37.6, 5.6, 43.9])) || (z >= 10 && !inside(t, [-0.15, 38.55, 4.45, 42.95]));
+    if (z === 11 && !t.noSplit) { const q = [0, 1, 2, 3].some(k => this.img12.has(`${x * 2 + (k & 1)}/${y * 2 + (k >> 1)}`)); if (!q) t.noSplit = true; }
+    if (z === 10 && !t.noSplit) { let any = false; for (let a = 0; a < 16 && !any; a++) any = this.img12.has(`${x * 4 + (a & 3)}/${y * 4 + (a >> 2)}`); if (!any) t.noSplit = true; }
+    this.tiles.set(t.key, t); return t;
+  }
+  request(t, prio) { if (t.state === 0) { t.state = 1; this.queue.set(t.key, t); } t.prio = prio; }
+  update(cam, frustum, dt) {
+    this.frame++; this.center = cam; const vis = this.shown = []; this.cam = cam;
+    this.want = 0;
+    for (const r of this.roots) this.visit(r, frustum, vis);
+    // peticions per prioritat
+    if (this.queue.size && this.busy < this.workers.length * 2) {
+      const list = [...this.queue.values()].filter(t => { if (t.used < this.frame - 40) { t.state = 0; this.queue.delete(t.key); return false; } return true; }).sort((a, b) => a.prio - b.prio);
+      for (const t of list) { if (this.busy >= this.workers.length * 2) break; const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a)); w.load++; this.busy++; t.state = 2; this.queue.delete(t.key); w.postMessage({ key: t.key, z: t.z, x: t.x, y: t.y }); }
+    }
+    // com a molt dues pujades a la GPU per fotograma: sense estrebades
+    const quota = this.booting ? 12 : 2; for (let i = 0; i < quota && this.ready.length; i++) this.accept(this.ready.shift());
+    for (const t of this.tiles.values()) if (t.mesh) t.mesh.visible = false;
+    for (const t of vis) {
+      const m = t.mesh; m.visible = true; m.position.set(t.cx - cam[0], -cam[1], t.cz - cam[2]);
+      if (t.mix < 1) { t.mix = Math.min(1, t.mix + dt * 1.8); m.material.uniforms.uMix.value = t.mix; }
+      if (t.extra) for (const e of t.extra) e.visible = e.kind ? this.far > 0 : this.far > 0;
+    }
+    if (this.frame % 30 === 0) this.evict();
+    PLACES.forEach((p, i) => { if (i < 48) this.cities[i].set(p.x - cam[0], p.z - cam[2], p.r * 1.25, 0); });
+    this.stats.shown = vis.length; this.stats.tiles = this.tiles.size;
+  }
+  dist(t) { const dx = Math.max(0, Math.abs(t.cx - this.cam[0]) - t.rad * 0.71), dz = Math.max(0, Math.abs(t.cz - this.cam[2]) - t.rad * 0.71), dy = Math.max(0, this.cam[1] - t.hi); return Math.hypot(dx, dy, dz); }
+  visit(t, fr, out) {
+    t.used = this.frame; const d = this.dist(t); t.d = d;
+    if (t.state === 0) this.request(t, d / t.rad - (6 - t.z) * 0); else if (t.state === 1) t.prio = d / t.rad;
+    if (t.state !== 3) { this.want++; return false; }
+    if (d < this.K * t.rad * 1.41 && !t.noSplit) {
+      if (!t.kids) t.kids = [0, 1, 2, 3].map(k => this.node(t.z + 1, t.x * 2 + (k & 1), t.y * 2 + (k >> 1), t));
+      let ok = true; for (const k of t.kids) { k.used = this.frame; if (k.state < 3) { ok = false; k.d = this.dist(k); this.request(k, k.d / k.rad); this.want++; } else if (k.state === 4) { ok = false; } }
+      if (ok) { for (const k of t.kids) this.visit(k, fr, out); return true; }
+    }
+    const dx = t.cx - this.cam[0], dz = t.cz - this.cam[2], drop = (dx * dx + dz * dz) / 12742000;
+    S.center.set(dx, (t.lo + t.hi) / 2 - this.cam[1] - drop, dz); S.radius = Math.hypot(t.rad, (t.hi - t.lo) / 2) + 40;
+    if (fr.intersectsSphere(S)) out.push(t); return true;
+  }
+  accept(r) {
+    const t = this.tiles.get(r.key); if (!t) { r.bitmap?.close(); return; }
+    if (r.error || r.empty) { t.state = 4; if (r.error) console.warn('rajola', r.key, r.error); if (t.parent) t.parent.noSplit = true; return; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('nrm', new THREE.BufferAttribute(r.nor, 4, true)); g.setAttribute('uv', this.uv); g.setIndex(this.index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r.rad + 4000);
+    for (const k of ['position', 'nrm']) g.attributes[k].onUpload(function () { this.array = null; });
+    const tex = new THREE.Texture(r.bitmap); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = this.aniso; tex.needsUpdate = true; tex.onUpdate = () => { r.bitmap.close(); tex.onUpdate = null; };
+    const p = t.parent, par = p?.tex, m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...U, uCity: { value: this.cities }, uMap: { value: tex }, uPar: { value: par || this.white }, uPT: { value: new THREE.Vector4((t.x & 1) / 2, (t.y & 1) / 2, 0.5, 0) }, uMix: { value: par && !this.booting ? 0 : 1 }, uFine: { value: t.z >= 13 ? 1 : 0 } } });
+    t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
+    const mesh = t.mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.renderer.initTexture(tex);
+    if (r.trees?.length || r.houses?.length) {
+      t.extra = [];
+      const add = (base, mat, arr, st, f, kind) => { const n = arr.length / st; if (!n) return; const ig = new THREE.InstancedBufferGeometry(); ig.index = base.index; ig.setAttribute('position', base.attributes.position); ig.setAttribute('normal', base.attributes.normal); const A = new Float32Array(n * 4), B = new Float32Array(n * 4); for (let i = 0; i < n; i++) f(arr, i * st, A, B, i * 4); ig.setAttribute('aP', new THREE.InstancedBufferAttribute(A, 4)); ig.setAttribute('aC', new THREE.InstancedBufferAttribute(B, 4)); ig.instanceCount = n; ig.boundingSphere = g.boundingSphere; const q = new THREE.Mesh(ig, mat); q.frustumCulled = false; q.kind = kind; mesh.add(q); t.extra.push(q); };
+      add(this.gTree, this.mTree, r.trees, 5, (a, i, A, B, o) => { A[o] = a[i]; A[o + 1] = a[i + 1]; A[o + 2] = a[i + 2]; A[o + 3] = a[i + 3]; B[o] = a[i + 4]; }, 0);
+      add(this.gHouse, this.mHouse, r.houses, 8, (a, i, A, B, o) => { A[o] = a[i]; A[o + 1] = a[i + 1]; A[o + 2] = a[i + 2]; A[o + 3] = a[i + 3]; B[o] = a[i + 5]; B[o + 1] = a[i + 4]; B[o + 2] = a[i + 6]; }, 1);
+    }
+  }
+  evict() {
+    let live = 0; for (const t of this.tiles.values()) if (t.state === 3) live++;
+    if (live < 330) return;
+    const old = [...this.tiles.values()].filter(t => t.z > 7 && t.used < this.frame - 90 && !t.kids).sort((a, b) => a.used - b.used);
+    for (const t of old) {
+      if (live < 300) break; const p = t.parent; if (!p?.kids || p.kids.some(k => k.used >= this.frame - 90 || k.kids || k.state === 2)) continue;
+      for (const k of p.kids) { if (k.mesh) { for (const e of k.extra || []) e.geometry.dispose(); k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
+    }
+  }
+  // Altura exacta de la malla més detallada carregada en un punt.
+  height(x, z) {
+    let t = this.last; const [lon, lat] = toLonLat(x, z), X = lonTile(lon, 20), Y = latTile(lat, 20);
+    const holds = q => q && q.state === 3 && Math.floor(X / 2 ** (20 - q.z)) === q.x && Math.floor(Y / 2 ** (20 - q.z)) === q.y;
+    if (!holds(t) || !this.tiles.has(t.key)) { t = this.roots.find(holds); if (!t) return 0; }
+    while (t.kids) { const k = t.kids.find(holds); if (!k) break; t = k; }
+    this.last = t; const s = 2 ** (20 - t.z), a = (X / s - t.x) * N, b = (Y / s - t.y) * N, i = Math.min(N - 1, a | 0), j = Math.min(N - 1, b | 0), f = a - i, g = b - j, H = t.heights, o = j * W + i;
+    return f + g > 1 && f > g || f >= g ? H[o] + (H[o + 1] - H[o]) * f + (H[o + W + 1] - H[o + 1]) * g : H[o] + (H[o + W] - H[o]) * g + (H[o + W + 1] - H[o + W]) * f;
+  }
+  get loading() { return this.want; }
+}
+const S = new THREE.Sphere();
+function inside(t, [w, s, e, n]) { return tileLon(t.x + 1, t.z) > w && tileLon(t.x, t.z) < e && tileLat(t.y + 1, t.z) < n && tileLat(t.y, t.z) > s; }
+export { AIRPORTS };
