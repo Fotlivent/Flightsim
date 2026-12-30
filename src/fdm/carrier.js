@@ -48,7 +48,7 @@ export class Carrier {
   lane(x, z) { const [a, b] = this.local(x, z), p = a - RAMP[0], q = b - RAMP[1]; return [-p * sA - q * cA, p * cA - q * sA]; }
   // Desviacions respecte de la senda de 3,5° (referides al punt del ganxo)
   approach(ac) {
-    const [u, w] = this.lane(ac.pos[0], ac.pos[2]), d = AIM - (u - 7.8), h = ac.pos[1] - 3.3 - DECK, v = this.velAt(this.x, this.z), fb = this.hdg - ANG;
+    const [u, w] = this.lane(ac.pos[0], ac.pos[2]), [th, tu] = ac.trapRef || [3.3, 7.8], d = AIM - (u - tu), h = ac.pos[1] - th - DECK, v = this.velAt(this.x, this.z), fb = this.hdg - ANG;
     const rx = ac.vel[0] - v[0], rz = ac.vel[2] - v[2], f = this.dir(-ANG), close = rx * f[0] + rz * f[1], lat = -rx * f[1] + rz * f[0];
     return { d, h, w, close, lat, fb, gs: Math.atan2(h, Math.max(30, d)) / D - GS / D, loc: Math.atan2(w, Math.max(150, d + 150)) / D, align: wrap(ac.heading - fb) };
   }
@@ -60,12 +60,13 @@ export class Carrier {
   // Forces del vaixell sobre l'avió; es crida des del càlcul del terra.
   touch(ac, dt, add) {
     if (ac.launchT !== null && ac.launchT !== undefined && (ac.launchT += dt) > 6) ac.launchT = null;
-    if (Math.abs(ac.pos[0] - this.x) + Math.abs(ac.pos[2] - this.z) > 400 || ac.pos[1] > 90) { this.cat = this.wire = this.pu = null; ac.hookA = HOOK.a * (ac.surf.hook ?? 0); return; }
+    if (Math.abs(ac.pos[0] - this.x) + Math.abs(ac.pos[2] - this.z) > 400 || ac.pos[1] > 90) { this.cat = this.wire = this.pu = null; ac.hookA = (ac.hookP || HOOK).a * (ac.surf.hook ?? 0); return; }
+    const HK = ac.hookP || HOOK, nz = ac.gears[2].z;
     // --- xoc amb el buc, la popa o l'illa
-    const sw = (ac.surf.sweep ?? 20) * D, tip = ac.type === 'f14' ? [[-9.8 * Math.cos(sw - 0.35), 0.3, 1 + 7 * Math.sin(sw - 0.35)], [9.8 * Math.cos(sw - 0.35), 0.3, 1 + 7 * Math.sin(sw - 0.35)]] : [];
+    const sw = (ac.surf.sweep ?? 20) * D, tip = ac.type === 'f14' ? [[-9.8 * Math.cos(sw - 0.35), 0.3, 1 + 7 * Math.sin(sw - 0.35)], [9.8 * Math.cos(sw - 0.35), 0.3, 1 + 7 * Math.sin(sw - 0.35)]] : ac.naval ? [[-6.5, 0.1, 2.4], [6.5, 0.1, 2.4]] : [];
     const pts = [...ac.hull, ...tip, ...ac.gears.map(g => [g.x, g.y0 + (g.y - g.y0) * ac.surf.gear, g.z])];
     for (const p of pts) { const r = ac.toWorld(p), y = ac.pos[1] + r[1], [a, b] = this.local(ac.pos[0] + r[0], ac.pos[2] + r[2]); if (y < this.hAt(a, b) - 1.1 && inside(a, b)) return ac.crash(b > 150 ? 'Impacte contra la popa del portaavions' : 'Impacte contra el portaavions'); if (a > ISLAND[0] && a < ISLAND[1] && b > ISLAND[2] && b < ISLAND[3] && y < ISLAND[4]) return ac.crash('Impacte contra l’illa del portaavions'); }
-    if (ac.type !== 'f14') return;
+    if (!ac.naval) return;
     const m = ac.mass, Fw = ac.toWorld(ac.F), sv = this.velAt(ac.pos[0], ac.pos[2]), vx = ac.vel[0] - sv[0], vz = ac.vel[2] - sv[2], push = (fx, fz, y = 0, z = 0) => { const b = ac.toBody([fx, 0, fz]); add(b[0], b[1], b[2], 0, y, z); };
     const hold = (ex, ez) => push(m * (clamp(-60 * ex, -5, 5) - 14 * vx) - Fw[0], m * (clamp(-60 * ez, -5, 5) - 14 * vz) - Fw[2]);
     // --- catapulta
@@ -76,14 +77,14 @@ export class Carrier {
       if (this.cat.st === 'set') hold(ex, ez);
       else {
         const s = ex * f[0] + ez * f[1], off = -ex * f[1] + ez * f[0], vl = -vx * f[1] + vz * f[0]; this.cat.s = s;
-        const F = Math.max(0, m * this.cat.a - (Fw[0] * f[0] + Fw[2] * f[1])); push(f[0] * F, f[1] * F); const L = clamp(-off * 2e5 - vl * 6e4, -1.5e5, 1.5e5); push(-f[1] * L, f[0] * L, -1.5, -6.05); add(0, -3e4, 0, 0, 0, -6.05); // la barra de llançament estira avall
+        const F = Math.max(0, m * this.cat.a - (Fw[0] * f[0] + Fw[2] * f[1])); push(f[0] * F, f[1] * F); const L = clamp(-off * 2e5 - vl * 6e4, -1.5e5, 1.5e5); push(-f[1] * L, f[0] * L, -1.5, nz); add(0, -3e4, 0, 0, 0, nz); // la barra de llançament estira avall
         if (s >= STROKE) { this.cat = null; ac.launchT = 0; this.ev.push(['off', ac.ias]); }
       }
     }
     // --- ganxo: arrossega per coberta i pot agafar un dels quatre cables
-    const down = ac.surf.hook ?? 0, P = ac.toWorld([0, HOOK.y, HOOK.z]), hp = ac.pos[1] + P[1] - this.hAt(lx, lz), over = this.deck(ac.pos[0] + P[0], ac.pos[2] + P[2]) !== null;
-    ac.hookA = over && down > 0.05 ? clamp(Math.asin(clamp(hp / HOOK.L, -1, 1)) - ac.pitch, 0, HOOK.a * down) : HOOK.a * down;
-    const H = ac.toWorld([0, HOOK.y - Math.sin(HOOK.a * down) * HOOK.L, HOOK.z + Math.cos(HOOK.a * down) * HOOK.L]), hx = ac.pos[0] + H[0], hz = ac.pos[2] + H[2], [u, w] = this.lane(hx, hz), f = this.dir(-ANG), v = vx * f[0] + vz * f[1], hh = ac.pos[1] + H[1] - this.hAt(...this.local(hx, hz));
+    const down = ac.surf.hook ?? 0, P = ac.toWorld([0, HK.y, HK.z]), hp = ac.pos[1] + P[1] - this.hAt(lx, lz), over = this.deck(ac.pos[0] + P[0], ac.pos[2] + P[2]) !== null;
+    ac.hookA = over && down > 0.05 ? clamp(Math.asin(clamp(hp / HK.L, -1, 1)) - ac.pitch, 0, HK.a * down) : HK.a * down;
+    const H = ac.toWorld([0, HK.y - Math.sin(HK.a * down) * HK.L, HK.z + Math.cos(HK.a * down) * HK.L]), hx = ac.pos[0] + H[0], hz = ac.pos[2] + H[2], [u, w] = this.lane(hx, hz), f = this.dir(-ANG), v = vx * f[0] + vz * f[1], hh = ac.pos[1] + H[1] - this.hAt(...this.local(hx, hz));
     if (!this.wire && !this.cat && down > 0.9 && this.pu !== null && v > 12 && hh < 0.1 && Math.abs(w) < 13) for (let i = 0; i < 4; i++) if (this.pu < WIRES[i] && u >= WIRES[i]) { this.wire = { i, u0: u, st: 'run', v0: v, w }; this.ev.push(['trap', i + 1, v]); break; }
     if (this.auto && ac.onGround && down > 0.9 && !this.wire && !this.cat && v > 25) { ac.ctl.throttle = Math.max(ac.ctl.throttle, 0.8); if (!this.bolt && u > WIRES[3] + 8) { this.bolt = true; ac.launchT = 0; this.ev.push(['bolter']); } } if (!ac.onGround && u < 0) this.bolt = false;
     this.pu = u;

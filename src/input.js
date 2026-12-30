@@ -32,7 +32,7 @@ export class Input {
     this.kp = ramp(this.kp || 0, P, 2.2, 5); this.kr = ramp(this.kr || 0, R, 3.2, 6); this.ky = ramp(this.ky || 0, Y, 2, 4);
     let p = this.kp, r = this.kr, y = this.ky, brake = k.has('KeyB') ? 1 : 0;
     if (this.mouseFly) { p += curve(this.my, 0.04, 1.4); r += curve(this.mx, 0.04, 1.4); }
-    const jet = ac.type === 'f14'; let gas = d('KeyW', 'KeyS') * 0.45; if (!jet) c.throttle = cl(c.throttle + gas * dt, 0, 1); c.prop = cl(c.prop + d('KeyE', 'KeyQ') * dt * 0.35, 0, 1);
+    const jet = !!ac.jet; let gas = d('KeyW', 'KeyS') * 0.45; if (!jet) c.throttle = cl(c.throttle + gas * dt, 0, 1); c.prop = cl(c.prop + d('KeyE', 'KeyQ') * dt * 0.35, 0, 1);
     c.trimP = cl(c.trimP + d('Home', 'End') * dt * 0.25, -1, 1);
     const pad = this.current(); this.pad = pad;
     if (pad && !this.capture) {

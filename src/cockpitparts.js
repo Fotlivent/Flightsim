@@ -3,7 +3,7 @@ import { rbox, tube, placard } from './finish.js';
 // Peces de cabina compartides i equipament detallat de cada avió. Tot és estàtic: es penja
 // directament del grup de la cabina i es fon en una sola malla per material.
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
-function kit(g, M) {
+export function kit(g, M) {
   const add = (geo, m, x = 0, y = 0, z = 0, p = g, rx = 0, ry = 0, rz = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx, ry, rz); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
   const temp = [];
   const K = {
@@ -26,7 +26,7 @@ function kit(g, M) {
     done() { g.updateMatrixWorld(true); for (const q of temp) { for (const c of [...q.children]) g.attach(c); g.remove(q); } },
   }; return K;
 }
-const plain = { bg: '#111315', line: false };
+export const plain = { bg: '#111315', line: false };
 
 export function mustangKit(g, M) {
   const K = kit(g, M), { box, cyl, pipe, side, at, label } = K, wx = 0.386;

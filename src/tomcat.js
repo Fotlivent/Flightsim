@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { surf, spline, thick } from './mustang.js';
 import { finish, occluder } from './finish.js';
+import { flameMesh, vaporMaterial } from './jetparts.js';
 // F-14B modelat per codi (metres; origen al centre de gravetat, morro a −z): ala de geometria
 // variable amb slats, flaps i spoilers, estabilitzadors diferencials, toveres i postcombustió.
 const V3 = THREE.Vector3, lerp = (a, b, t) => a + (b - a) * t, cl = (v, a, b) => Math.min(b, Math.max(a, v)), PI = Math.PI, D = PI / 180;
 const Z0 = -9.7, Z1 = 9.5, XM = 10, Y0 = -1.3, Y1 = 1.9;
-const sq = (a, n) => { const c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** (2 / n), Math.sign(s) * Math.abs(s) ** (2 / n)]; };
+export const sq = (a, n) => { const c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** (2 / n), Math.sign(s) * Math.abs(s) ** (2 / n)]; };
 // z, sostre, base, semiamplada, exponent
 const FUS = [[-9.62, -0.15, -0.19, 0.015, 2], [-9.3, -0.01, -0.31, 0.16, 2], [-8.6, 0.17, -0.48, 0.35, 2], [-7.6, 0.35, -0.64, 0.52, 2.1], [-6.8, 0.47, -0.73, 0.6, 2.2], [-6.0, 0.57, -0.78, 0.64, 2.35], [-5, 0.64, -0.8, 0.67, 2.6], [-3.5, 0.68, -0.78, 0.69, 2.7], [-2.4, 0.80, -0.70, 0.7, 2.5], [-1.6, 1.0, -0.55, 0.71, 2.2], [0.3, 0.92, -0.25, 0.74, 2.1], [2.5, 0.76, 0, 0.7, 2.1], [5, 0.6, 0.05, 0.5, 2], [7, 0.5, 0.12, 0.25, 2]];
 const DECK = [[-2.2, 0.44, 0.10, 1.4, 6], [-1, 0.52, 0.0, 2.1, 7], [1, 0.55, -0.06, 2.35, 8], [3.5, 0.55, -0.06, 2.35, 8], [4.8, 0.54, -0.02, 1.9, 6], [6, 0.5, 0.04, 1.3, 5], [7.4, 0.4, 0.12, 1.0, 5], [8.45, 0.27, 0.2, 0.92, 4]];
@@ -13,11 +14,11 @@ const NAC = [[-2.75, 0.42, -0.70, 0.5, 9, 1.42], [-1.6, 0.47, -0.80, 0.53, 8, 1.
 const PIV = [2.72, 0.28, 0.9], ENG = [1.5, -0.01, 7.25];
 const wLE = x => -0.75 + (x - 2.72) * 0.364, wTE = x => 2.9 + (x - 2.72) * 0.03;
 function wSt(x) { const tip = cl((x - 9.35) / 0.42, 0, 1), sh = 1 - Math.sqrt(1 - tip * tip * 0.95), a = wLE(x), b = wTE(x) - 0.0 * x, m = lerp(a, b, 0.55); return { le: lerp(a, m, sh), te: lerp(b - (x > 2.72 ? (x - 2.72) * 0.01 : 0), m, sh * 0.6), t: lerp(0.10, 0.075, (x - 2.72) / 7) * (1 - 0.6 * sh), y: 0.28 - Math.max(0, x - 2.72) * 0.024, x }; }
-function foilPt(st, u, a, b, cam = 1) { const c = st.te - st.le, k = u < 0.5 ? 1 - u * 2 : u * 2 - 1, e = a + (b - a) * (a < 0.01 ? k * k * 0.6 + k * 0.4 : k), y = thick(e, st.t) * c; return [st.le + e * c, cam * 0.09 * st.t * e * (1 - e) * c * 1.6 + (u < 0.5 ? y : -y)]; }
+export function foilPt(st, u, a, b, cam = 1) { const c = st.te - st.le, k = u < 0.5 ? 1 - u * 2 : u * 2 - 1, e = a + (b - a) * (a < 0.01 ? k * k * 0.6 + k * 0.4 : k), y = thick(e, st.t) * c; return [st.le + e * c, cam * 0.09 * st.t * e * (1 - e) * c * 1.6 + (u < 0.5 ? y : -y)]; }
 
 // ---------- pintura ----------
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-function skin(w, h, seed, base, paint) {
+export function skin(w, h, seed, base, paint) {
   const [cA, A] = cv(w, h), [cB, B] = cv(w >> 1, h >> 1), [cR, R] = cv(w >> 1, h >> 1); let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; B.scale(0.5, 0.5); R.scale(0.5, 0.5);
   A.fillStyle = base; A.fillRect(0, 0, w, h); B.fillStyle = '#808080'; B.fillRect(0, 0, w, h); R.fillStyle = 'rgb(255,128,0)'; R.fillRect(0, 0, w, h);
   const k = { A, B, R, rnd, w, h,
@@ -46,7 +47,7 @@ function planSkin(up) {
     for (const s of [-1, 1]) { k.A.fillStyle = 'rgba(60,54,50,.45)'; k.A.fillRect(X(6.7), Y(s * 1.5) - 130 * u, X(7.3) - X(6.7), 260 * u); }
   });
 }
-function shield(A, x, y, r, rot) { A.save(); A.translate(x, y); A.rotate(rot); A.globalAlpha = 0.88; A.beginPath(); A.arc(0, 0, r, 0, 7); A.clip(); A.fillStyle = YEL; A.fillRect(-r, -r, 2 * r, 2 * r); A.fillStyle = RED; for (let i = 0; i < 4; i++) A.fillRect(-r + r * 2 * (0.111 + i * 0.222), -r, r * 0.222, 2 * r); A.restore(); }
+export function shield(A, x, y, r, rot) { A.save(); A.translate(x, y); A.rotate(rot); A.globalAlpha = 0.88; A.beginPath(); A.arc(0, 0, r, 0, 7); A.clip(); A.fillStyle = YEL; A.fillRect(-r, -r, 2 * r, 2 * r); A.fillStyle = RED; for (let i = 0; i < 4; i++) A.fillRect(-r + r * 2 * (0.111 + i * 0.222), -r, r * 0.222, 2 * r); A.restore(); }
 function sideSkin() {
   const W = 4096, H = 1024; return skin(W, H, 41, SIDE, k => {
     const X = z => px(W, z), Y = y => (y - Y0) / (Y1 - Y0) * H; const zs = [-9.7, -7.55, -6.9, -6.2, -5.4, -4.5, -3.6, -2.7, -1.7, -0.7, 0.5, 1.7, 2.9, 4.1, 5.2, 6.2, 7.2, 8.2, 9.5], ys = [-1.3, -0.65, -0.28, 0.1, 0.5, 1.0, 1.9];
@@ -56,7 +57,7 @@ function sideSkin() {
   });
 }
 // retolació del morro: una textura per costat, perquè el text no surti invertit
-const decal = (w, h, f) => { const [c, x] = cv(w, h); f(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const decal = (w, h, f) => { const [c, x] = cv(w, h); f(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 function finSkin() {
   return skin(1024, 1024, 71, '#1b1e21', k => { for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) k.panel(i * 205, j * 171, 205, 171); const y0 = 540, h = 300; k.A.fillStyle = YEL; k.A.fillRect(0, y0, 1024, h); k.A.fillStyle = RED; for (let i = 0; i < 4; i++) k.A.fillRect(0, y0 + h * (0.111 + i * 0.222), 1024, h * 0.111); k.A.fillStyle = '#c9cdd0'; k.A.fillRect(0, y0 - 10, 1024, 5); k.A.fillRect(0, y0 + h + 5, 1024, 5); });
 }
@@ -123,9 +124,7 @@ export class TomcatModel {
       const g = new THREE.Group(); g.position.set(s * ENG[0], ENG[1], ENG[2]); root.add(g); mesh(new THREE.CylinderGeometry(0.625, 0.61, 0.28, 40, 1, true).rotateX(PI / 2).translate(0, 0, 0.12), ti, g); const pet = [], n = 18, geo = surf(4, 5, (u, v) => { const w = lerp(0.118, 0.10, v), x = (u - 0.5) * 2 * w; return [x, 0.012 * Math.cos((u - 0.5) * PI) + 0.012 * Math.sin(v * PI), v * 0.86]; });
       for (let i = 0; i < n; i++) { const a = new THREE.Group(); a.rotation.z = i / n * 2 * PI; const h = new THREE.Group(); h.position.set(0, 0.6, 0.25); a.add(h); mesh(geo, i % 2 ? ti : steel, h); g.add(a); pet.push(h); }
       const hot = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), new THREE.MeshBasicMaterial({ color: 0x000000, map: this.hotT ||= decal(256, 256, (x, w) => { const c = w / 2, q = x.createRadialGradient(c, c, 0, c, c, c); q.addColorStop(0, '#3a3a3a'); q.addColorStop(0.3, '#606060'); q.addColorStop(0.62, '#ffffff'); q.addColorStop(1, '#4a4a4a'); x.fillStyle = q; x.fillRect(0, 0, w, w); x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 3; for (let i = 0; i < 36; i++) { const a = i * PI / 18; x.beginPath(); x.moveTo(c + Math.cos(a) * 38, c + Math.sin(a) * 38); x.lineTo(c + Math.cos(a + 0.18) * c, c + Math.sin(a + 0.18) * c); x.stroke(); } x.fillStyle = '#1a1a1a'; x.beginPath(); x.arc(c, c, 36, 0, 7); x.fill(); for (const r of [62, 92]) { x.lineWidth = 5; x.beginPath(); x.arc(c, c, r, 0, 7); x.stroke(); } }) })); hot.position.z = 0.05; g.add(hot); mesh(new THREE.CylinderGeometry(0.58, 0.56, 1.0, 32, 1, true).rotateX(PI / 2).translate(0, 0, -0.35), dark, g); const fh = mesh(new THREE.TorusGeometry(0.3, 0.02, 6, 28), dark, g); fh.position.z = 0.07;
-      const fl = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 36, 40, true).rotateX(PI / 2).translate(0, 0, 0.5), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { a: { value: 0 }, t: { value: 0 }, r: { value: 0.5 }, b: { value: 1 }, m: { value: 0 } },
-        vertexShader: 'varying vec3 n, w; varying float z; uniform float a, r, t, m; void main(){ z = position.z; float L = mix(1.6, 6.2, a) * (1. + .03 * sin(t * 91.) + .02 * sin(t * 57.)); float k = 1. + .07 * sin(z * 26. - 1.) * (1. - z); vec3 p = vec3(position.xy * r * mix(1., .16, pow(z, 1.25)) * k, z * L); vec4 q = modelViewMatrix * vec4(p, 1.); w = q.xyz; n = normalize(normalMatrix * vec3(position.xy, .12)); gl_Position = projectionMatrix * q; }',
-        fragmentShader: 'varying vec3 n, w; varying float z; uniform float a, t, b; void main(){ float f = pow(abs(dot(normalize(n), normalize(w))), 1.6); float d = pow(.5 + .5 * cos(z * 44. - .6), 5.) * exp(-z * 2.3); float s = smoothstep(1., .25, z) * smoothstep(0., .02, z + .01); vec3 c = mix(vec3(1., .42, .12), vec3(.42, .5, 1.), smoothstep(.0, .5, z) * .62) * .55 + vec3(1., .74, .42) * d * 2.4; gl_FragColor = vec4(c * f * s * smoothstep(0., .25, a) * b, 0.); }' })); fl.position.z = 0.75; fl.renderOrder = 22; fl.frustumCulled = false; g.add(fl); return { s, g, pet, hot, fl };
+      const fl = flameMesh(); fl.position.z = 0.75; fl.renderOrder = 22; fl.frustumCulled = false; g.add(fl); return { s, g, pet, hot, fl };
     });
     this.glow = new THREE.PointLight(0xff8a3a, 0, 14, 1.8); this.glow.position.set(0, 0.6, 9.6); root.add(this.glow);
     // --- tren
@@ -157,7 +156,7 @@ export class TomcatModel {
     this.formM = new THREE.MeshStandardMaterial({ color: 0x9aa58a, emissive: 0x9dff6a, emissiveIntensity: 0, roughness: 0.6 }); for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.07, 0.62), this.formM); a.position.set(s * 0.70, 0.18, -4.2); root.add(a); const b = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.06, 0.8), this.formM); b.position.set(s * 2.12, -0.2, 3); root.add(b); }
     this.canopy(mesh, std, rod);
     // --- condensació sobre l'ala a càrrega alta
-    this.vapM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { a: { value: 0 }, t: { value: 0 }, L: { value: new THREE.Color() } }, vertexShader: 'varying vec2 q; varying vec3 p; void main(){ q = uv; p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 q; varying vec3 p; uniform float a, t; uniform vec3 L; float h(vec2 v){ return fract(sin(dot(v, vec2(12.9, 78.2))) * 43758.5); } float n(vec2 v){ vec2 i = floor(v), f = fract(v); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); } void main(){ float m = n(vec2(p.x * 3., p.z * 1.6 - t * 34.)) * .6 + n(vec2(p.x * 8., p.z * 4. - t * 60.)) * .4; float e = smoothstep(0., .22, q.x) * smoothstep(1., .45, q.x) * smoothstep(0., .1, q.y) * smoothstep(1., .72, q.y); float A = clamp(e * a * (.25 + 1.1 * m), 0., .9); gl_FragColor = vec4(L * A, A); }' }); this.vap = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(surf(18, 14, (u, v) => { const x = lerp(1.0, 6.4, v); return [s * x, 0.6 + 0.34 * (i + 1) / 3 * Math.sin(u * PI) ** 0.7 * (1 - v * 0.45), lerp(-0.6 + (x - 1) * 0.55, 3.6 + (x - 1) * 0.25, u)]; }), this.vapM); m.renderOrder = 24; root.add(m); this.vap.push(m); }
+    this.vapM = vaporMaterial(); this.vap = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(surf(18, 14, (u, v) => { const x = lerp(1.0, 6.4, v); return [s * x, 0.6 + 0.34 * (i + 1) / 3 * Math.sin(u * PI) ** 0.7 * (1 - v * 0.45), lerp(-0.6 + (x - 1) * 0.55, 3.6 + (x - 1) * 0.25, u)]; }), this.vapM); m.renderOrder = 24; root.add(m); this.vap.push(m); }
     this.noShadow = [this.glass, ...this.noz.map(n => n.fl), ...this.vap]; this.wheelA = 0; this.t = 0;
     this.view = { eye: [0, 1.225, -4.78], tilt: -0.21, dist: 25, up: 2.2, wing: [4.6, 1.15, 5.6, 0.42], half: 10.6, inHalf: 3.4, sil: 11.5 };
     // les barres i peces petites del conjunt es fonen a main.js amb mergeStatic
@@ -171,7 +170,7 @@ export class TomcatModel {
     const tube = (pts, r, p, mat = fr) => { const q = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a => new V3(...a)), false, 'catmullrom', 0.1), pts.length * 4, r, 8), mat); q.castShadow = true; p.add(q); return q; };
     for (const v of [0, 0.42]) tube(Array.from({ length: 25 }, (_, i) => pt(i / 24, v)), v ? 0.022 : 0.016, lidG); for (const s of [0, 1]) tube(Array.from({ length: 20 }, (_, i) => pt(s, i / 19)), 0.03, lidG); tube(Array.from({ length: 17 }, (_, i) => pt(i / 16, 0.985)), 0.03, lidG);
     // miralls de l'arc de la cúpula
-    this.mirrors = []; for (const x of [-0.2, 0, 0.2]) { const b = mesh(new THREE.BoxGeometry(0.085, 0.034, 0.012), fr, lidG); b.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.39); const mr = new THREE.Mesh(new THREE.PlaneGeometry(0.077, 0.027), this.mirM ||= std({ color: 0xe8eef2, metalness: 1, roughness: 0.04 })); mr.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.383); lidG.add(mr); }
+    this.mirrors = []; for (const x of [-0.2, 0, 0.2]) { const b = mesh(new THREE.BoxGeometry(0.085, 0.034, 0.012), fr, lidG); b.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.39); const mr = new THREE.Mesh(new THREE.PlaneGeometry(0.077, 0.027), this.mirM ||= new THREE.MeshStandardMaterial({ color: 0xe8eef2, metalness: 1, roughness: 0.06 })); mr.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.383); lidG.add(mr); }
     // parabrisa: vidre pla central i dos laterals corbats
     const A = [0.19, 0.60, -6.32], C = [0.215, 1.305, -5.44]; const quad = (f, nu = 1, nv = 1) => { const q = new THREE.Mesh(surf(nu, nv, f), glass); q.renderOrder = 11; G.add(q); }; quad((u, v) => [lerp(-1, 1, u) * lerp(A[0], C[0], v), lerp(A[1], C[1], v), lerp(A[2], C[2], v)]);
     for (const s of [-1, 1]) { quad((u, v) => { const lo = [s * lerp(A[0], 0.52, u), lerp(A[1], 0.62, u), lerp(A[2], -5.44, u)], a = lerp(PI / 2 - 0.42, 0, u), p = pt(s > 0 ? a / PI : 1 - a / PI, 0), hi = u < 0.02 ? [s * C[0], C[1], C[2]] : [p[0], p[1], C[2]]; return lo.map((x, i) => lerp(x, hi[i], v)); }, 14, 6); tube([[s * A[0], A[1], A[2]], [s * C[0], C[1], C[2]]], 0.02, root); tube([[s * A[0], A[1], A[2]], [s * 0.38, 0.62, -5.98], [s * 0.53, 0.63, -5.44]], 0.022, root); } tube([[-A[0], A[1], A[2]], [A[0], A[1], A[2]]], 0.02, root); tube(Array.from({ length: 25 }, (_, i) => { const p = pt(i / 24, 0); return [p[0] * 0.985, p[1] - 0.008, -5.45]; }), 0.016, root);

@@ -61,7 +61,7 @@ export class JetAssist extends Assist {
   engageAthr(ac) { this.athr = { v: ac.ias, app: false }; this.at = ac.ctl.throttle; }
   autothrottle(dt, ac) {
     const a = this.athr, c = ac.ctl; a.app = ac.surf.gear > 0.9; const vdot = -ac.acc[2] - 9.81 * Math.sin(ac.pitch);
-    const e = a.app ? (ac.alpha - 0.185) * 62 - (ac.g - 1) * 3 : a.v - ac.ias, acc = a.app ? 0 : vdot; this.at = clamp(this.at + (e * 0.010 - acc * 0.012) * dt, 0.03, 0.8); c.throttle = clamp(this.at + e * 0.022 - acc * 0.05, 0.03, 0.8);
+    const e = a.app ? (ac.alpha - (ac.onSpeed ?? 0.185)) * 62 - (ac.g - 1) * 3 : a.v - ac.ias, acc = a.app ? 0 : vdot; this.at = clamp(this.at + (e * 0.010 - acc * 0.012) * dt, 0.03, 0.8); c.throttle = clamp(this.at + e * 0.022 - acc * 0.05, 0.03, 0.8);
   }
   update(dt, ac, inp) {
     const c = ac.ctl, w = ac.w, V = Math.max(45, ac.tas); let { pitch, roll, yaw } = inp;
@@ -73,25 +73,26 @@ export class JetAssist extends Assist {
       if (this.on) { if (this.hdg0 === null || Math.abs(yaw) > 0.05) this.hdg0 = ac.heading; if (Math.abs(yaw) < 0.05) c.yaw = clamp(wrap(this.hdg0 - ac.heading) * 5 + w[1] * 2.5, -1, 1) * clamp(ac.tas / 4, 0, 1); }
       this.ip = clamp(c.pitch, -0.3, 0.3); this.ir = 0; this.iy = 0; this.holdBank = 0; return;
     }
-    this.hdg0 = null; if (!this.on && !this.ap) { c.pitch = pitch; c.roll = roll; c.yaw = yaw; return; }
+    this.hdg0 = null; if (!this.on && !this.ap && !ac.fbw) { c.pitch = pitch; c.roll = roll; c.yaw = yaw; return; }
     const bank = ac.bank, cb = Math.cos(bank), g = 9.81 / V; let qT, pT;
     if (this.ap?.ship) { // ACLS mode I: segueix la senda i l'eix de la pista obliqua, relatius al vaixell
       const s = this.ap.ship, a = s.approach(ac); if (a.d < -20 || !s.valid(ac) && a.d > 60) this.ap = null; if (!this.athr) this.engageAthr(ac);
       const err = a.h + 0.6 - Math.max(0, a.d) * 0.06116, vs = clamp(-a.close * 0.06116 - err * clamp(60 / Math.max(200, a.d), 0.08, 0.3), -7, 2), ve = vs - ac.vel[1]; this.vsI = clamp(this.vsI + ve / V * dt * 0.35, -0.12, 0.12);
-      qT = clamp((vs / V + 0.183 + ve / V * 0.7 + this.vsI - ac.pitch) * 1.3, -0.07, 0.09);
+      qT = clamp((vs / V + (ac.onSpeed ?? 0.185) - 0.002 + ve / V * 0.7 + this.vsI - ac.pitch) * 1.3, -0.07, 0.09);
       const vl = clamp(-a.w * clamp(45 / Math.max(300, a.d), 0.02, 0.15), -14, 14), bl = a.d < 900 ? 0.2 : 0.45, bt = clamp((vl - a.lat) * 0.05, -bl, bl); pT = clamp((bt - bank) * 2, -0.8, 0.8);
     } else if (this.ap) {
       const a = this.ap; if (a.dest) a.hdg = Math.atan2(a.dest.x - ac.pos[0], -(a.dest.z - ac.pos[2]));
       const cap = Math.min(45, V * 0.14), vs = clamp((a.alt - ac.pos[1]) * 0.11, -cap, ac.units > 14 ? 1 : cap), ve = vs - ac.vel[1]; qT = clamp(ve * 0.8 / V, -0.8 * g, 1.2 * g) + g * (1 / Math.max(0.5, cb) - cb);
       const bt = clamp(wrap(a.hdg - ac.heading) * 1.6, -0.6, 0.6); pT = clamp((bt - bank) * 1.5, -0.6, 0.6);
     } else {
-      const up = Math.min(0.5, 5.5 * g), dn = Math.min(0.3, 3 * g); qT = pitch > 0 ? pitch * up : pitch * dn;
+      const G = ac.gCmd ?? 5.5, up = Math.min(0.5, G * g), dn = Math.min(0.3, 3 * g); qT = pitch > 0 ? pitch * up : pitch * dn;
       if (Math.abs(bank) < 1.2 && Math.abs(pitch) < 0.9) qT += g * (1 / Math.max(0.42, cb) - cb) * (1 - Math.abs(pitch));
-      if (pitch > 0.1) qT += clamp(1 + pitch * 5.5 - ac.g, 0, 5) * 0.028 * clamp(V / 150 - 0.3, 0, 1);
+      if (pitch > 0.1) qT += clamp(1 + pitch * G - ac.g, 0, 5) * 0.028 * clamp(V / 150 - 0.3, 0, 1);
       if (ac.launchT !== null && Math.abs(pitch) < 0.08) qT = clamp((0.2 - ac.pitch) * 1.6, -0.1, 0.16); // sortida de catapulta: 11° de morro
-      pT = roll * lerpR(ac); if (Math.abs(roll) < 0.03) { if (this.holdBank === null) this.holdBank = Math.abs(bank) < 0.06 ? 0 : Math.abs(bank) < 1.9 ? clamp(bank, -1.05, 1.05) : bank; if (Math.abs(this.holdBank) < 1.3) pT = clamp((this.holdBank - bank) * 1.8, -0.7, 0.7); } else this.holdBank = null;
+      pT = roll * (ac.rollRate ? ac.rollRate / 3 : 1) * lerpR(ac); if (Math.abs(roll) < 0.03) { if (this.holdBank === null) this.holdBank = Math.abs(bank) < 0.06 ? 0 : Math.abs(bank) < 1.9 ? clamp(bank, -1.05, 1.05) : bank; if (Math.abs(this.holdBank) < 1.3 && this.on) pT = clamp((this.holdBank - bank) * 1.8, -0.7, 0.7); } else this.holdBank = null;
     }
-    const lim = 0.36 - ac.surf.flap * 0.08; if (ac.alpha > lim - 0.09) qT = Math.min(qT, Math.max(0, ac.g - 1) * g + (lim - ac.alpha) * 3.5);
+    if (ac.fbw && !this.ap && pitch < 0.3 && ac.launchT === null) qT -= clamp(ac.alpha - 0.28, 0, 0.6) * 1.8 * (1 - Math.max(0, pitch) / 0.3); // sense palanca, el morro torna a baixar
+    const lim = (ac.aLim ?? 0.36) - ac.surf.flap * (ac.aLim ? ac.aLim - 0.28 : 0.08); if (ac.alpha > lim - 0.09) qT = Math.min(qT, Math.max(0, ac.g - 1) * g + (lim - ac.alpha) * 3.5);
     const gc = Math.max(3, V / 65), eq = qT - w[0]; this.ip = clamp(this.ip + eq * dt * 1.5 * gc, -1, 1); c.pitch = clamp(eq * 0.55 * gc + this.ip, -1, 1); // un g demana sempre la mateixa palanca
     const ep = pT + w[2], gr = clamp(120 / V, 0.3, 1.6); this.ir = clamp(this.ir + ep * dt * 0.8 * gr, -0.4, 0.4); c.roll = clamp(ep * 0.55 * gr + this.ir, -1, 1);
     const gy = clamp(9000 / Math.max(900, ac.qbar), 0.4, 3); this.iy = clamp(this.iy + ac.beta * dt * 0.2 * gy, -0.4, 0.4);

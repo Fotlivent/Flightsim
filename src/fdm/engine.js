@@ -2,11 +2,14 @@ import { INHG, pressureAltitude } from './atmosphere.js';
 // Packard-Merlin V-1650-7 (compressor de dues etapes i dues velocitats) amb
 // hèlix Hamilton Standard de quatre pales i velocitat constant.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sm = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const HP = 745.7, GEAR = 0.479, GAL_KG = 2.72, LB = 0.45359;
-export const PROP = { R: 1.70, area: Math.PI * 1.7 ** 2, blade: 1.42, r: 1.225, J: 42, spin: 33 };
+const HP = 745.7, GAL_KG = 2.72, LB = 0.45359;
+// boost: pressió d'admissió (inHg) amb la palanca al 90 % i a fons; wep: a partir d'on compta el límit de 5 minuts
+export const V1650 = { gear: 0.479, boost: [61, 67], wep: 61.8, prop: { R: 1.70, area: Math.PI * 1.7 ** 2, blade: 1.42, r: 1.225, J: 42, spin: 33 }, shift: [14600, 16400], ratio: [2.36, 3.72], rpm: [1650, 3000], loss: [150, 130] };
+// Rolls-Royce Merlin 66 amb hèlix Rotol de quatre pales: +12 lb/in² en pujada, +18 en combat
+export const MERLIN66 = { gear: 0.477, boost: [54.4, 66.6], wep: 55.5, prop: { R: 1.64, area: Math.PI * 1.64 ** 2, blade: 1.36, r: 1.18, J: 34, spin: 27 }, shift: [10500, 12200], ratio: [1.9, 3.1], rpm: [1800, 3000], loss: [130, 290] };
 
 export class Powerplant {
-  constructor() { this.reset(true, 15); }
+  constructor(cfg = V1650) { this.cfg = cfg; this.prop = cfg.prop; this.gear = cfg.gear; this.reset(true, 15); }
   reset(running, oat = 15) {
     Object.assign(this, {
       running, rpm: running ? 1000 : 0, map: 29.9, hp: 0, torque: 0, thrust: 0, beta: 0.345, vi: 0, blower: 0,
@@ -19,6 +22,7 @@ export class Powerplant {
   stop() { this.running = false; this.rpm = 0; this.thrust = 0; }
   // c: {throttle, prop, mixture, mags, boostPump, starter, primer, carbHeat, tank}
   step(dt, c, air, V, fuel, inflowAlpha = 0) {
+    const { gear: GEAR, prop: PROP, cfg: K } = this;
     const pInHg = air.p / INHG, ram = 0.5 * air.rho * V * V / INHG * 0.75, sigmaT = 288.15 / air.T;
     const n = this.rpm / 3000, tank = fuel[c.tank], hasFuel = tank > 0.02;
     // --- alimentació de combustible
@@ -41,15 +45,15 @@ export class Powerplant {
     }
     // --- compressor: canvi automàtic de velocitat amb histèresi (altitud de pressió)
     const pa = pressureAltitude(air.p) / 0.3048;
-    if (this.blower && pa < 14600) this.blower = 0; else if (!this.blower && pa > 16400) this.blower = 1;
-    const ratio = 1 + (this.blower ? 3.72 : 2.36) * n * n * Math.sqrt(sigmaT) ** 0.8;
+    if (this.blower && pa < K.shift[0]) this.blower = 0; else if (!this.blower && pa > K.shift[1]) this.blower = 1;
+    const ratio = 1 + (this.blower ? K.ratio[1] : K.ratio[0]) * n * n * Math.sqrt(sigmaT) ** 0.8;
     // --- gel al carburador: humitat + aire d'admissió fred
     this.carbAir += ((air.T - 273.15) + (c.carbHeat ? 28 : -9) + ram * 1.5 - this.carbAir) * Math.min(1, dt * 0.5);
     const icing = this.running && air.rh > 0.75 && this.carbAir < 4 && this.carbAir > -18 ? (air.rh - 0.7) * 0.012 : 0;
     this.carbIce = clamp(this.carbIce + (icing - (this.carbAir > 6 ? 0.05 : 0)) * dt, 0, 1);
     const cap = (pInHg + ram) * ratio * (1 - 0.45 * this.carbIce);
     const t = clamp(c.throttle, 0, 1);
-    const regulated = t < 0.9 ? 10.8 + 50.2 * (t / 0.9) ** 1.12 : 61 + 6 * (t - 0.9) / 0.1;
+    const regulated = t < 0.9 ? 10.8 + (K.boost[0] - 10.8) * (t / 0.9) ** 1.12 : K.boost[0] + (K.boost[1] - K.boost[0]) * (t - 0.9) / 0.1;
     const target = this.running ? Math.min(regulated, cap) : pInHg + (this.rpm > 50 ? -1.5 : 0);
     this.map += (target - this.map) * Math.min(1, dt * 5);
     // --- potència
@@ -57,7 +61,7 @@ export class Powerplant {
     const humid = 1 - 1.25 * air.vapor / air.p;
     const tempF = Math.sqrt(288.15 / (air.T + (c.carbHeat ? 28 : 0)));
     const gross = 29.8 * Math.max(0, this.map - 6) * n * tempF * humid * (1 + 0.0025 * pa / 1000);
-    const friction = (150 + (this.blower ? 130 : 0)) * n * n + 14 * n;
+    const friction = (K.loss[0] + (this.blower ? K.loss[1] : 0)) * n * n + 14 * n;
     this.detonation = this.running && this.map > 50 && (this.carbAir > 42 || this.coolant > 124) ? 1 : 0;
     const rough = 1 - 0.75 * this.misfire * (0.5 + 0.5 * Math.sin(this.rpm * 0.31 + this.fuelBurned * 900));
     const brake = this.running ? gross * magLoss * (0.35 + 0.65 * this.health) * rough : 0;
@@ -85,7 +89,7 @@ export class Powerplant {
     const wNew = Math.max(0, w + (clamp(Qe, -2500, 12000) - Qp) / PROP.J * dt);
     this.rpm = wNew < 0.3 && !this.running && !c.starter && Math.abs(V) < 12 ? 0 : wNew * 30 / Math.PI / GEAR;
     // governador
-    const want = 1650 + 1350 * clamp(c.prop, 0, 1), rate = clamp((this.rpm - want) * 0.0016, -0.2, 0.2);
+    const want = K.rpm[0] + (K.rpm[1] - K.rpm[0]) * clamp(c.prop, 0, 1), rate = clamp((this.rpm - want) * 0.0016, -0.2, 0.2);
     const oilOk = this.oilPsi > 25 ? 1 : 0.1;
     this.beta = clamp(this.beta + rate * oilOk * dt, 0.345, 1.13);
     // --- tèrmica: comporta automàtica del radiador
@@ -99,7 +103,7 @@ export class Powerplant {
     this.oilPsi += (op - this.oilPsi) * Math.min(1, dt * 1.6);
     // --- desgast
     if (this.running) {
-      this.wepTime = this.map > 61.8 ? this.wepTime + dt : Math.max(0, this.wepTime - dt * 0.5);
+      this.wepTime = this.map > K.wep ? this.wepTime + dt : Math.max(0, this.wepTime - dt * 0.5);
       let wear = Math.max(0, this.coolant - 125) * 0.0006 + Math.max(0, this.oil - 105) * 0.0006 + this.detonation * 0.004;
       if (this.wepTime > 360) wear += 0.0012;
       if (this.rpm > 3240) wear += (this.rpm - 3240) * 0.00002;

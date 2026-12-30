@@ -22,7 +22,7 @@ export const aoaUnits = a => clamp(3.6 + a / D * 1.075, 0, 30);
 
 export class Tomcat extends Aircraft {
   constructor() {
-    super(); this.type = 'f14'; this.eng = new TwinEngines(); this.gears = GEAR; this.hull = HULL.map(h => [...h]); this.restH = 1.98; this.sinkMax = 8.2; this.maxFn = 900e3;
+    super(); this.type = 'f14'; this.jet = this.naval = true; this.eng = new TwinEngines(); this.gears = GEAR; this.hull = HULL.map(h => [...h]); this.restH = 1.98; this.sinkMax = 8.2; this.maxFn = 900e3;
     this.fuel = [FULL / 2, FULL / 2]; Object.assign(this.ctl, { sweepMan: null, brake: 0, cut: [false, false], detent: 0.8, hook: 0 }); Object.assign(this.surf, { sweep: 20, man: 0, brake: 0, spL: 0, spR: 0, stab: 0, ds: 0, slat: 0, hook: 0 }); this.launchT = null; this.hookA = 0;
     this.burned = 0; this.sigma = 0; this.maxG = 1; this.startT = null; this.qbar = 0; this.vapor = 0;
   }
