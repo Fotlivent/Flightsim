@@ -3,6 +3,7 @@ import { surf, spline, thick } from './mustang.js';
 import { skin, sq, shield, foilPt, decal } from './tomcat.js';
 import { occluder } from './finish.js';
 import { airframe, cutGlass, lerp, cl } from './airframe.js';
+import { mirrorMat } from './carkit.js';
 import { flameMesh, vaporMaterial } from './jetparts.js';
 // F/A-18F modelat per codi (metres; origen al centre de gravetat, morro a −z): preses d'aire
 // romboidals, extensions d'arrel ogivals, derives inclinades, flaps a totes les vores i dues toveres.
@@ -112,7 +113,7 @@ export class HornetModel {
   canopy({ mesh, std, wire, S }) {
     const { root } = this, glass = this.glassM = cutGlass(0.18); glass.color.set(0x0a0803); const G = this.glass = new THREE.Group(); root.add(G); const fr = std({ color: 0x4e565c, roughness: 0.55 }), CP = [[-6.05, 1.225, 0.47], [-5.4, 1.345, 0.525], [-4.6, 1.42, 0.555], [-3.8, 1.40, 0.555], [-3.1, 1.25, 0.50], [-2.62, 1.03, 0.40]], base = 0.505, zE = -2.62;
     const pt = (u, v) => { const z = lerp(-6.05, zE, v), [t, w] = spline(CP, z), a = u * PI, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.86 * w, base + s ** 0.9 * (t - base), z]; }, hinge = this.lid = new THREE.Group(); hinge.position.set(0, 0.70, -2.55); root.add(hinge); const lidG = this.lidG = new THREE.Group(); lidG.position.set(0, -0.70, 2.55); hinge.add(lidG); const m = this.glass2 = new THREE.Mesh(surf(40, 44, pt), glass); m.renderOrder = 10; lidG.add(m); const arc = (v, k = 1) => Array.from({ length: 29 }, (_, i) => { const p = pt(i / 28, v); return [p[0] * k, p[1], p[2]]; });
-    wire(arc(0), 0.021, fr, lidG); wire(arc(0.985), 0.026, fr, lidG); for (const s of [0, 1]) wire(Array.from({ length: 20 }, (_, i) => pt(s, i / 19)), 0.028, fr, lidG); for (const x of [-0.24, 0, 0.24]) { const y = 1.225 - x * x * 1.05 - 0.055; mesh(new THREE.BoxGeometry(0.115, 0.042, 0.014), fr, lidG).position.set(x, y, -6.02); mesh(new THREE.PlaneGeometry(0.104, 0.033), this.mir ||= new THREE.MeshStandardMaterial({ color: 0xe8eef2, metalness: 1, roughness: 0.12 }), lidG).position.set(x, y, -6.012); }
+    wire(arc(0), 0.021, fr, lidG); wire(arc(0.985), 0.026, fr, lidG); for (const s of [0, 1]) wire(Array.from({ length: 20 }, (_, i) => pt(s, i / 19)), 0.028, fr, lidG); for (const x of [-0.24, 0, 0.24]) { const y = 1.225 - x * x * 1.05 - 0.055; mesh(new THREE.BoxGeometry(0.115, 0.042, 0.014), fr, lidG).position.set(x, y, -6.02); mesh(new THREE.PlaneGeometry(0.104, 0.033), mirrorMat(), lidG).position.set(x, y, -6.012); }
     // parabrisa d'una sola peça
     const wp = (u, v) => { const h = pt(u, 0), a = Math.sin(u * PI), lo = [h[0], base - 0.025 * a, -6.05 - 1.13 * a ** 0.85], b = 0.10 * Math.sin(v * PI) * a; return [lerp(lo[0], h[0], v), lerp(lo[1], h[1], v) + b * 0.9, lerp(lo[2], h[2], v) - b * 0.7]; }; const w = new THREE.Mesh(surf(40, 18, wp), glass); w.renderOrder = 11; G.add(w); wire(Array.from({ length: 33 }, (_, i) => wp(i / 32, 0)), 0.020, fr); wire(arc(0, 0.985).map(p => [p[0], p[1] - 0.010, -6.075]), 0.017, fr);
     // tripulació amb casc de visor integrat i seients SJU-17

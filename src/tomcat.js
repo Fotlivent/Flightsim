@@ -1,3 +1,4 @@
+import { mirrorMat } from './carkit.js';
 import * as THREE from 'three';
 import { surf, spline, thick } from './mustang.js';
 import { finish, occluder } from './finish.js';
@@ -170,7 +171,7 @@ export class TomcatModel {
     const tube = (pts, r, p, mat = fr) => { const q = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a => new V3(...a)), false, 'catmullrom', 0.1), pts.length * 4, r, 8), mat); q.castShadow = true; p.add(q); return q; };
     for (const v of [0, 0.42]) tube(Array.from({ length: 25 }, (_, i) => pt(i / 24, v)), v ? 0.022 : 0.016, lidG); for (const s of [0, 1]) tube(Array.from({ length: 20 }, (_, i) => pt(s, i / 19)), 0.03, lidG); tube(Array.from({ length: 17 }, (_, i) => pt(i / 16, 0.985)), 0.03, lidG);
     // miralls de l'arc de la cúpula
-    this.mirrors = []; for (const x of [-0.2, 0, 0.2]) { const b = mesh(new THREE.BoxGeometry(0.085, 0.034, 0.012), fr, lidG); b.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.39); const mr = new THREE.Mesh(new THREE.PlaneGeometry(0.077, 0.027), this.mirM ||= new THREE.MeshStandardMaterial({ color: 0xe8eef2, metalness: 1, roughness: 0.06 })); mr.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.383); lidG.add(mr); }
+    this.mirrors = []; for (const x of [-0.2, 0, 0.2]) { const b = mesh(new THREE.BoxGeometry(0.085, 0.034, 0.012), fr, lidG); b.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.39); const mr = new THREE.Mesh(new THREE.PlaneGeometry(0.077, 0.027), mirrorMat()); mr.position.set(x, 1.30 - Math.abs(x) * 0.2, -5.383); lidG.add(mr); }
     // parabrisa: vidre pla central i dos laterals corbats
     const A = [0.19, 0.60, -6.32], C = [0.215, 1.305, -5.44]; const quad = (f, nu = 1, nv = 1) => { const q = new THREE.Mesh(surf(nu, nv, f), glass); q.renderOrder = 11; G.add(q); }; quad((u, v) => [lerp(-1, 1, u) * lerp(A[0], C[0], v), lerp(A[1], C[1], v), lerp(A[2], C[2], v)]);
     for (const s of [-1, 1]) { quad((u, v) => { const lo = [s * lerp(A[0], 0.52, u), lerp(A[1], 0.62, u), lerp(A[2], -5.44, u)], a = lerp(PI / 2 - 0.42, 0, u), p = pt(s > 0 ? a / PI : 1 - a / PI, 0), hi = u < 0.02 ? [s * C[0], C[1], C[2]] : [p[0], p[1], C[2]]; return lo.map((x, i) => lerp(x, hi[i], v)); }, 14, 6); tube([[s * A[0], A[1], A[2]], [s * C[0], C[1], C[2]]], 0.02, root); tube([[s * A[0], A[1], A[2]], [s * 0.38, 0.62, -5.98], [s * 0.53, 0.63, -5.44]], 0.022, root); } tube([[-A[0], A[1], A[2]], [A[0], A[1], A[2]]], 0.02, root); tube(Array.from({ length: 25 }, (_, i) => { const p = pt(i / 24, 0); return [p[0] * 0.985, p[1] - 0.008, -5.45]; }), 0.016, root);

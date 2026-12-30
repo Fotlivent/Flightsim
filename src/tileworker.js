@@ -115,7 +115,7 @@ async function build({ z, x, y }) {
       if (raw[k] < 6 || nor[(j0 * W + i0) * 4 + 1] > 126) {
         const fi = gi - i0, h = (raw[k] * (1 - fi) + raw[k + 1] * fi) * (1 - fj) + (raw[k + M] * (1 - fi) + raw[k + M + 1] * fi) * fj;
         const r = D[o], g = D[o + 1], b = D[o + 2], lum = r + g + b, blue = b > r * 1.12 + 3 && b > g * 0.9;
-        if (h < -4) wet = 1; else if (h < 4) wet = (blue && lum < 330) || (h < 0.5 && lum < 210 && b >= g * 0.88) ? 1 : 0;
+        if (h < -4) wet = 1; else if (h < 4) wet = (blue && lum < 330) || (h < 0.5 && lum < 210 && b >= g * 0.88) || (b > r * 1.02 && g > r * (h < 2.5 ? 1.12 : 1.3)) ? 1 : 0; // aigua verdosa de poca fondària
         else if (lum < 170 && b > r * 1.25 + 4 && heights[j0 * W + i0] === heights[j0 * W + i0 + 1]) wet = 1;
       }
       D[o + 3] = wet ? 0 : 255;

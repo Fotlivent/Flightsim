@@ -1,6 +1,6 @@
 # Simulador de vol · Catalunya i Balears
 
-P-51D Mustang, Supermarine Spitfire Mk IX, F-14B Tomcat i F/A-18F Super Hornet al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. I un Lancia Delta HF Integrale de Grup A per córrer un tram de ral·li a les carreteres reals de Riudecanyes. Tot funciona en local.
+P-51D Mustang, Supermarine Spitfire Mk IX, F-14B Tomcat i F/A-18F Super Hornet al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. I dos cotxes de Grup A, el Lancia Delta HF Integrale i el Subaru Impreza, per córrer un tram de ral·li a les carreteres reals de Riudecanyes. Tot funciona en local.
 
 ## Engegar-lo
 
@@ -32,7 +32,7 @@ La planta i el nombre de pisos són reals i les teulades porten l'ortofoto. L'al
 npm run rally
 ```
 
-Baixa uns 100 MB a `data/`: el traçat de les carreteres (OpenStreetMap), el relleu de 2 m i l'ortofoto de detall (IGN) entre el coll de la Teixeta, Duesaigües i Riudecanyes. Després, reinicia el simulador i tria «Lancia Delta HF Integrale» al menú.
+Baixa uns 100 MB a `data/`: el traçat de les carreteres (OpenStreetMap), el relleu de 2 m i l'ortofoto de detall (IGN) entre el coll de la Teixeta, Duesaigües i Riudecanyes. Després, reinicia el simulador i tria «Lancia Delta HF Integrale» o «Subaru Impreza Grup A» al menú.
 
 El traçat, els revolts i els pendents són reals. L'amplada de la calçada, les tanques, els senyals i el públic s'han generat a partir d'aquestes dades, i la sortida i l'arribada són aproximades. La numeració del cotxe i la tripulació són inventades.
 
@@ -61,7 +61,7 @@ Amb l'F-14 canvien aquests:
 
 Amb l'F/A-18F valen els mateixos que amb l'F-14, excepte la creueta ←, que canvia la pàgina de la pantalla central (HSI amb mapa, motors, comandaments de vol, combustible). Amb el tren fora, el gas automàtic manté 8,1° d'angle d'atac.
 
-Amb el Lancia Delta:
+Amb el Lancia Delta o el Subaru Impreza:
 
 | Control | Comandament | Teclat |
 |---|---|---|
@@ -89,6 +89,8 @@ Si algun botó no respon com toca, fes servir «Calibrar el comandament» al men
 - **Spitfire Mk IX:** ala el·líptica, Merlin 66 amb compressor de dues velocitats, flaps pneumàtics de dues posicions, tren estret i dipòsits en galons imperials. La cabina porta el quadre de vol sense visibilitat de sis instruments, la brúixola P8, el visor reflector GM2 i l'empunyadura de pala.
 - **F/A-18F Super Hornet:** comandaments elèctrics amb límit d'angle d'atac i de càrrega, vores d'atac i flaps programats, alerons abatibles, frenada amb timons i alerons, dos F414-GE-400 i condensació sobre les extensions de l'ala. A la cabina, HUD, dues DDI, UFCD, pantalla central amb mapa mòbil d'imatge de satèl·lit i IFEI mostren dades vives del simulador. Els míssils i l'armament són decoratius.
 - **Lancia Delta HF Integrale:** quatre rodes motrius amb repartiment 47/53, motor turbo amb retard de resposta, sis marxes, suspensió independent i pneumàtics amb lliscament combinat sobre asfalt, grava i mullat. Accelera de 0 a 100 km/h en 4,4 s i arriba a 191 km/h. Els cops fan perdre potència i adherència. Hi ha cronòmetre, dos parcials i millor temps desat.
+- **Subaru Impreza Grup A:** comparteix el model físic del Delta, amb motor bòxer turbo, centre de masses més baix, repartiment 45/55 i sis marxes curtes. Accelera de 0 a 100 km/h en 4,7 s i arriba a 193 km/h. Té quadre digital, so propi de motor bòxer i millor temps a part.
+- **Imatge:** ombres del sol en quatre mapes (de l'arbre del costat a la muntanya de 15 km enllà), oclusió ambiental, exposició que s'adapta a l'ombra, rajos de sol, desenfocament de moviment i miralls amb imatge real als cotxes i als dos caces. La qualitat «Fluida» del menú desactiva els efectes més cars, i la resolució baixa sola si la GPU no arriba als 60 fps.
 - **Portaavions:** navega cap al vent entre Barcelona i Mallorca i es balanceja amb la mar. Té tres catapultes, quatre cables, pista obliqua a 9°, bola òptica a 3,5°, avisos i nota de l'LSO i aproximació automàtica (ACLS). Al menú, tria l'F-14 o l'F/A-18F i «Portaavions, catapulta» o «Portaavions, final 3 NM».
 - **Meteorologia:** vent, ràfegues, turbulència, tèrmiques, ones de muntanya, pluja, tempestes i boira. «Temps real» fa servir les dades actuals d'Open-Meteo.
 

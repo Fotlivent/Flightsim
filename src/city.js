@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { U, COMMON, ghash } from './glsl.js';
+import { depthMat } from './shadow.js';
 // Ciutats: volum real de cada edifici (Cadastre), teulada amb la pròpia ortofoto i façana
 // procedimental amb finestres, balcons, botigues i mitgeres. Penja de les rajoles del terreny.
 const VERT = COMMON + /* glsl */`
@@ -16,7 +17,7 @@ vec3 tone(float s, float fl){
   return fl > 13. && b > .35 ? mix(vec3(.38, .42, .45), vec3(.62, .62, .60), a) : c;
 }
 void main(){
-  float d = length(vP), s = cloudShadow(vP) * acShadow(vP), seed = floor(vB.x + .5), fl = vB.y, kind = floor(vB.z + .5); vec3 V = vP / d, alb, n, glow = vec3(0.); float gl = 0., occ = 1.;
+  float d = length(vP), seed = floor(vB.x + .5), fl = vB.y, kind = floor(vB.z + .5); vec3 V = vP / d, alb, n, glow = vec3(0.); float gl = 0., occ = 1.;
   if (kind < .5) { // teulada
     n = vec3(0., 1., 0.); alb = texture2D(uMap, clamp(vUv, .002, .998)).rgb * 1.5; float r = texture2D(uNoise, vL.xz / 5.).b; alb *= 1. + (r - .5) * .5 / (1. + d / 300.);
   } else {
@@ -38,7 +39,7 @@ void main(){
     }
 #endif
   }
-  float nl = max(dot(n, uSun), 0.); vec3 c = alb * (uSunCol * nl * s * mix(1., occ, .35) + uAmb * (.62 + .38 * n.y) * occ + uSunCol * max(uSun.y, 0.) * .10 * s * occ + uFlash * .5);
+  float s = sunVis(vP, n), nl = max(dot(n, uSun), 0.); vec3 c = alb * (uSunCol * nl * s * mix(1., occ, .35) + uAmb * (.62 + .38 * n.y) * occ + uSunCol * max(uSun.y, 0.) * .10 * s * occ + uFlash * .5);
   if (gl > 0.) { vec3 R = reflect(V, normalize(n + (vec3(h21(vec2(floor(vW.x / 2.75), seed)), h21(vec2(floor(vW.y / 3.05), seed + 9.)), h21(vec2(floor(vW.x / 2.75) + 5., floor(vW.y / 3.05)))) - .5) * .05)); float spec = pow(max(dot(R, uSun), 0.), 900.); R.y = abs(R.y) + .02; c += gl * skyCol(R) * (.06 + .7 * pow(1. - max(-dot(V, n), 0.), 4.)) * occ; c += gl * uSunCol * spec * .8 * s; }
   if (kind < .5 && uNight > .02) c += alb * vec3(1., .66, .36) * uNight * .007; if (kind > .5) c += uNight * alb * vec3(1., .62, .30) * .13 * exp(-max(vW.y, 0.) / 7.);
   gl_FragColor = vec4(haze(c + glow, vP), 1.);
@@ -46,5 +47,5 @@ void main(){
 export function cityMesh(t, b, tex, M, far) {
   const g = new THREE.BufferGeometry(), keep = a => a.onUpload(function () { this.array = null; });
   g.setAttribute('position', keep(new THREE.BufferAttribute(b.h, 1))); g.setAttribute('aA', keep(new THREE.BufferAttribute(b.a, 4))); g.setAttribute('aB', keep(new THREE.BufferAttribute(b.b, 4))); g.setIndex(keep(new THREE.BufferAttribute(b.i, 1))); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), t.rad + 400);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.FrontSide, defines: t.z < 15 ? { FAR: 1 } : {}, uniforms: { ...U, uMap: { value: tex }, uU: { value: b.u }, uM: { value: M }, uFar: { value: far } } })); m.frustumCulled = false; m.city = true; return m;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.FrontSide, defines: t.z < 15 ? { FAR: 1 } : {}, uniforms: { ...U, uMap: { value: tex }, uU: { value: b.u }, uM: { value: M }, uFar: { value: far } } })); m.frustumCulled = false; m.city = true; m.sh = depthMat(VERT, m.material.uniforms, { side: THREE.FrontSide }); return m;
 }

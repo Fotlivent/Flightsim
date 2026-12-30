@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, COMMON, ghash } from './glsl.js';
+import { depthMat } from './shadow.js';
 import { DECK, ANG, OUTLINE, ISLAND, CATS, STROKE, RAMP, WIRES } from './fdm/carrier.js';
 // Model del portaavions: buc, coberta pintada, illa, avions aparcats, cables, llums, òptica i estela.
 const PI = Math.PI, lerp = (a, b, t) => a + (b - a) * t, sA = Math.sin(ANG), cA = Math.cos(ANG), lane = (u, w) => [RAMP[0] - u * sA + w * cA, RAMP[1] - u * cA - w * sA];
 const VERT = COMMON + 'attribute vec3 color; varying vec3 vC, vN2, vP, vL; void main(){ vC = color; vL = position; vN2 = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.); w.y -= dot(w.xz, w.xz) / (2. * RE); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const FRAG = COMMON + ghash + /* glsl */`varying vec3 vC, vN2, vP, vL; uniform vec3 uLS, uB0, uB1; uniform sampler2D uDeck; uniform float uIsDeck;
 float isl(vec3 p){ vec3 d = uLS, a = (uB0 - p) / d, b = (uB1 - p) / d, lo = min(a, b), hi = max(a, b); float n = max(max(lo.x, lo.y), lo.z), f = min(min(hi.x, hi.y), hi.z); return n < f && f > 0. && n > -.01 ? 0. : 1.; }
-void main(){ vec3 n = normalize(vN2), a = vC; float s = cloudShadow(vP), d = length(vP), em = 0.;
+void main(){ vec3 n = normalize(vN2), a = vC; float s = cloudShadow(vP) * worldShadow(vP, n), d = length(vP), em = 0.;
   float g = texture2D(uNoise, vL.xz / 2.3).b, g2 = texture2D(uNoise, vL.xz / 37.).b;
   if (uIsDeck > .5) { vec4 t = texture2D(uDeck, vec2((vL.z + 170.) / 340., (vL.x + 46.) / 92.)); a = t.rgb * t.rgb * (.78 + .3 * g + .3 * g2); s *= isl(vL + vec3(0., .05, 0.)) * acShadow(vP); n = normalize(n + vec3(g - .5, 0., g2 - .5) * .05); }
   else { float r = texture2D(uNoise, vec2(vL.x + vL.z, vL.y * .25) / 19.).b; a *= .86 + .28 * r; if (abs(n.y) < .5) a *= 1. - .10 * step(.965, fract(vL.y / 2.6)) - .07 * step(.985, fract(vL.z / 9.)); a = mix(a, vec3(.16, .075, .04), .28 * smoothstep(.62, .8, r) * smoothstep(16., 2., vL.y)); s *= acShadow(vP); }
@@ -60,7 +61,7 @@ export class CarrierModel {
     P.push(...isl); for (const [x, z, r] of [[33, -76, 1.25], [33.5, -40, 1.35], [33, -27, 1.35], [33, 6, 1.35], [33, 19, 1.35], [32, 88, 1.6], [30, 118, 1.75], [-31.5, 78, -.55]]) P.push(jet(x, z, r)); for (const [x, z] of [[20.5, 60], [21, 84], [24.6, -92]]) P.push(box(1.7, .9, 3.2, x, DECK + .3, z, 0xd3a21c), box(1.5, .7, .8, x, DECK + 1.2, z + .8, 0x2a2a2a)); P.push(box(3, 2.2, 6, 21.5, DECK + .5, 36, 0xc9b21e));
     for (const [x, z, c] of [[22.6, -63, 0xd8b21c], [23.4, -61.5, 0x2f8a46], [22.8, -70, 0xe8e8e0], [.2, -66, 0x2f8a46], [23, -50, 0xd8b21c], [22, 20, 0x6a3f92], [22.5, 24, 0x9c2b22], [21, 48, 0x2456a0], [22, 96, 0x7a5230], [-38, 128 - 22, 0xe8e8e0], [-37, 128 - 20, 0xe8e8e0], [-36.6, 109, 0xe8e8e0]]) if (Math.abs(x) < 24 || z < 60) P.push(...man(x, z, c));
     for (let i = 0; i < 4; i++) { const [x, z] = lane(38 + i, -19.5 - (i % 2)); P.push(...man(x, z, i ? 0xe8e8e0 : 0x7a5230)); } { const [x, z] = lane(148, -24); P.push(box(4.5, 2.6, .5, x, DECK, z, 0x2b3033, -ANG)); this.lens = [x, DECK + 1.5, z + .5]; }
-    add(mergeGeometries(P)); this.radar = add(mergeGeometries([box(6.5, 2.2, .4, 0, 0, 0, B), box(.5, 1, .5, 0, -1, 0, IG)])); this.radar.position.set(cx, DECK + 28, cz + 2.5);
+    this.casters = [add(mergeGeometries(P))]; this.depth = depthMat(VERT, U); this.radar = add(mergeGeometries([box(6.5, 2.2, .4, 0, 0, 0, B), box(.5, 1, .5, 0, -1, 0, IG)])); this.radar.position.set(cx, DECK + 28, cz + 2.5);
     // --- deflectors, cables i vapor
     this.jbd = CATS.map(k => { const h = new THREE.Group(); h.position.set(k.x - Math.sin(k.a) * 12, DECK - .06, k.z + Math.cos(k.a) * 12); h.rotation.y = -k.a; g.add(h); const m = add(mergeGeometries([-3.8, 0, 3.8].map(x => box(3.6, .16, 4.2, x, -.08, 2.1, 0x5d6468))), lit, h); m.material = lit; return h; });
     const cg = tint(new THREE.CylinderGeometry(.035, .035, 1, 6).rotateX(PI / 2), 0x16181a); this.wires = WIRES.map(() => [add(cg), add(cg)]);

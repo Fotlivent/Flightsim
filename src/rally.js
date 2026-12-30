@@ -35,7 +35,8 @@ export class Rally {
       barrier: (p, o) => { if (!(o.i >= 0)) return null; const k = o.i | 0, q = o.s > 0 ? 1 : 0, w = stage.bar[q][k]; if (!w) return null; const d = Math.abs(o.s) - w; if (d <= 0 || d > 0.75 || p[1] > stage.s.y[k] + 0.95) return null; const c = stage.at(k), g = o.s > 0 ? 1 : -1; return { n: [c.dz * g, 0, -c.dx * g], d, mu: stage.kind(k) ? 0.5 : 0.28 }; },
     };
   }
-  best() { try { return JSON.parse(localStorage.getItem('rally.riudecanyes') || 'null'); } catch { return null; } }
+  get key0() { return this.ac.type === 'delta' ? 'rally.riudecanyes' : `rally.riudecanyes.${this.ac.type}`; } // millor temps de cada cotxe
+  best() { try { return JSON.parse(localStorage.getItem(this.key0) || 'null'); } catch { return null; } }
   begin(key) {
     const st = this.stage, km = STARTS[key]?.[1] || 0; this.full = !km; const i = this.i = km ? Math.round(km * 500) : st.start - 3; this.i0 = km ? i + 3 : st.start; this.put(i); Object.assign(this, { t: 0, km: 0, count: 5.99, run: false, done: false, pen: 0, sp: [], ni: st.pace.findIndex(n => n.i > i + 4), said: -1, old: this.best(), beep: 6, off: 0, rev: 0 }); this.ac.dist = 0; this.ac.damage = 0; this.ac.eng.health = 1; this.trail.clear(); this.stage.boost = true; speechSynthesis?.cancel(); this.say('Riudecanyes. Preparats.');
   }
@@ -56,7 +57,7 @@ export class Rally {
     this.pace(); this.wheels(dt); if (ac.flip > 2 && !this.warn) { this.warn = 4; this.ui.msg(`Has bolcat. ${input.pad ? 'Creueta ↓' : 'R'} et torna a la carretera (+10 s)`, 4); } this.warn = Math.max(0, (this.warn || 0) - dt); if (ac.hit > 6) this.ui.msg(ac.damage > 0.5 ? 'Cop fort: el motor perd força' : 'Cop!', 1.4); ac.hit = 0;
     const head = ac.fwd[0] * st.at(this.i).dx + ac.fwd[2] * st.at(this.i).dz; if (this.run && !this.done && head < -0.5 && ac.speed > 6 && !this.warn) { this.warn = 3; this.ui.msg('Vas en sentit contrari', 2); }
   }
-  end() { this.done = true; const t = this.t, b = this.old, rec = this.full && (!b || t < b.t); if (rec) localStorage.setItem('rally.riudecanyes', JSON.stringify({ t, sp: this.sp })); const v = this.km * 1000 / t * 3.6; this.ui.msg(`Arribada: ${clock(t)} · mitjana ${Math.round(v)} km/h${this.pen ? ` · ${this.pen} s de penalització` : ''}${this.full ? rec ? b ? ` · Millor temps, ${f1(b.t - t)} s menys` : ' · Primer temps desat' : ` · a ${f1(t - b.t)} s del teu millor` : ''}. ${this.pad ? 'A' : 'Retorn'} per repetir.`, 0); this.say(rec ? 'Arribada! Molt bé, millor temps.' : 'Arribada. Bon tram.'); }
+  end() { this.done = true; const t = this.t, b = this.old, rec = this.full && (!b || t < b.t); if (rec) localStorage.setItem(this.key0, JSON.stringify({ t, sp: this.sp })); const v = this.km * 1000 / t * 3.6; this.ui.msg(`Arribada: ${clock(t)} · mitjana ${Math.round(v)} km/h${this.pen ? ` · ${this.pen} s de penalització` : ''}${this.full ? rec ? b ? ` · Millor temps, ${f1(b.t - t)} s menys` : ' · Primer temps desat' : ` · a ${f1(t - b.t)} s del teu millor` : ''}. ${this.pad ? 'A' : 'Retorn'} per repetir.`, 0); this.say(rec ? 'Arribada! Molt bé, millor temps.' : 'Arribada. Bon tram.'); }
   pace() {
     const N = this.stage.pace, v = Math.max(8, this.ac.speed); while (this.ni < N.length && N[this.ni].e < this.i) this.ni++; if (!this.run || this.done) return; let k = Math.max(this.ni, this.said + 1); const lead = cl(v * 4.2, 45, 210); if (k < N.length && (N[k].i - this.i) * 2 < lead) { let t = N[k].txt; while (t.endsWith(', i') && k + 1 < N.length && k - this.ni < 3) { k++; t = t.slice(0, -3) + ' i ' + N[k].txt[0].toLowerCase() + N[k].txt.slice(1); } this.said = k; if (N[k].e > this.i) this.say(t); }
   }

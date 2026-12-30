@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { U, COMMON, ghash } from './glsl.js';
+import { depthMat } from './shadow.js';
 import { AIRPORTS } from './airports.js';
 import { toWorld } from './geo.js';
 // Pistes amb senyalització real, llums, PAPI, mànega de vent, hangars i fites conegudes.
@@ -13,14 +14,15 @@ void main(){ vec2 w = fwidth(vM) * .6 + .01, wp = vP.xz + uOrg.zw; float d = len
   float mk = bx(vec2(ax, 0.), vec2(uW * .5 - 1.5, -1.), vec2(uW * .5 - .6, 1.), w); mk = max(mk, bx(vec2(ax, fract(vM.y / 50.) * 50.), vec2(-.45, 0.), vec2(.45, 30.), w) * step(70., e));
   float st = uW > 40. ? 3.6 : 2.6; if (ax < uW * .5 - 3.) mk = max(mk, bx(vec2(fract(ax / st) * st, e), vec2(st * .25, 6.), vec2(st * .75, 36.), w) * step(st * .5, ax)); if (uBig > .5) { mk = max(mk, bx(vec2(ax, e), vec2(6., 400.), vec2(12., 455.), w)); for (int i = 0; i < 3; i++) { float z = 150. + 150. * float(i); if (i != 1) mk = max(mk, bx(vec2(ax, e), vec2(9., z), vec2(12., z + 22.5), w)); } }
   vec2 t = vec2(p.x / 16. + .5, 1. - (e - 44.) / 20.); if (t.x > 0. && t.x < 1. && t.y > 0. && t.y < 1.) mk = max(mk, vM.y < uL * .5 ? texture2D(uN1, t).r : texture2D(uN2, t).r);
-  a = mix(a, vec3(.72), mk * (.62 + .35 * n)); a *= 1. - .35 * uWet; float s = cloudShadow(vP) * acShadow(vP); vec3 V = vP / d; vec3 c = a * (uSunCol * max(uSun.y, 0.) * s + uAmb);
+  a = mix(a, vec3(.72), mk * (.62 + .35 * n)); a *= 1. - .35 * uWet; float s = sunVis(vP, vec3(0., 1., 0.)); vec3 V = vP / d; vec3 c = a * (uSunCol * max(uSun.y, 0.) * s + uAmb);
   vec3 R = reflect(V, normalize(vec3((n - .5) * .06, 1., (n2 - .5) * .06))); c += skyCol(R) * (.02 + .5 * pow(1. - max(-V.y, 0.), 5.)) * (.15 + uWet * .85); gl_FragColor = vec4(haze(c, vP), 1.); }`;
 const num = t => { const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 256, 320); x.fillStyle = '#fff'; x.textAlign = 'center'; const n = t.replace(/\D/g, ''), l = t.replace(/\d/g, ''); x.save(); x.translate(128, 0); x.scale(1, 1.25); x.font = 'bold 128px Arial Narrow, Arial'; x.fillText(n, 0, l ? 116 : 170); if (l) { x.font = 'bold 110px Arial Narrow, Arial'; x.fillText(l, 0, 236); } x.restore(); const q = new THREE.CanvasTexture(c); q.flipY = false; q.anisotropy = 8; return q; };
 const LIT_V = COMMON + 'attribute vec3 color; varying vec3 vC, vN2, vP, vL; void main(){ vC = color; vL = position; vN2 = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); w.y -= dot(w.xz, w.xz) / (2. * RE); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-const LIT_F = COMMON + ghash + 'varying vec3 vC, vN2, vP, vL; void main(){ vec3 n = normalize(vN2); float s = cloudShadow(vP); vec3 a = vC; vec2 g = vec2(abs(n.x) > abs(n.z) ? vL.z : vL.x, vL.y); float wn = step(abs(n.y), .4) * step(.35, fract(g.x / 4.)) * step(.45, fract(g.y / 3.6)) * step(vL.y, 400.); a = mix(a, a * .45, wn * .5); vec3 c = a * (uSunCol * max(dot(n, uSun), 0.) * s + uAmb * (.65 + .35 * n.y)); c += wn * uNight * step(.45, h21(floor(vec2(g.x / 4., g.y / 3.6)))) * vec3(1., .7, .36) * .28; gl_FragColor = vec4(haze(c, vP), 1.); }';
+const LIT_F = COMMON + ghash + 'varying vec3 vC, vN2, vP, vL; void main(){ vec3 n = normalize(vN2); float s = cloudShadow(vP) * worldShadow(vP, n); vec3 a = vC; vec2 g = vec2(abs(n.x) > abs(n.z) ? vL.z : vL.x, vL.y); float wn = step(abs(n.y), .4) * step(.35, fract(g.x / 4.)) * step(.45, fract(g.y / 3.6)) * step(vL.y, 400.); a = mix(a, a * .45, wn * .5); vec3 c = a * (uSunCol * max(dot(n, uSun), 0.) * s + uAmb * (.65 + .35 * n.y)); c += wn * uNight * step(.45, h21(floor(vec2(g.x / 4., g.y / 3.6)))) * vec3(1., .7, .36) * .28; gl_FragColor = vec4(haze(c, vP), 1.); }';
 const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 const box = (w, h, d, x, y, z, c, ry = 0) => tint(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y + h / 2, z), c), cone = (r0, r1, h, x, y, z, c, n = 16) => tint(new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z), c);
 
+export const litDepth = depthMat(LIT_V, U);
 export class Scenery {
   constructor(scene, terrain) {
     this.items = []; this.terrain = terrain; const lit = new THREE.ShaderMaterial({ vertexShader: LIT_V, fragmentShader: LIT_F, uniforms: U, side: THREE.DoubleSide });
@@ -63,6 +65,7 @@ export class Scenery {
     const n = 5000, rp = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const a = [Math.random(), Math.random(), Math.random()]; rp.set([...a, ...a], i * 6); e[i * 2 + 1] = 1; } const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); rg.setAttribute('e', new THREE.BufferAttribute(e, 1));
     this.rainU = { v: { value: new THREE.Vector3() }, o: { value: new THREE.Vector3() }, k: { value: 0 }, sn: { value: 0 }, Lc: { value: new THREE.Color() } }; this.rain = new THREE.LineSegments(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.rainU, vertexShader: 'attribute float e; uniform vec3 v, o; uniform float k, sn; varying float a; void main(){ const float S = 26.; vec3 p = mod(position * S - o, S) - S * .5; float d = length(p); p += v * e * mix(.02, .008, sn); a = (1. - smoothstep(S * .3, S * .5, d)) * smoothstep(1.2, 3., d) * step(position.x * .7 + position.y * .3, k); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }', fragmentShader: 'varying float a; uniform vec3 Lc; uniform float sn; void main(){ gl_FragColor = vec4(Lc, a * mix(.2, .6, sn)); }' })); this.rain.frustumCulled = false; this.rain.renderOrder = 70; this.rainO = [0, 0, 0]; scene.add(this.rain);
   }
+  get casters() { return this.items.flatMap(i => { const o = []; i.g.traverse(q => { if (q.isMesh && q.material.fragmentShader === LIT_F) o.push(q); }); return o; }); }
   update(cam, wx, camVel, dt, amb, px) {
     for (const i of this.items) { const d = Math.hypot(i.x - cam[0], i.z - cam[2]); i.g.visible = d < i.far; if (!i.g.visible) continue; if (i.y === null || i.dyn) { i.y = this.terrain.height(i.x, i.z) - 1; i.dyn = true; } i.g.position.set(i.x - cam[0], i.y - cam[1], i.z - cam[2]); }
     for (let i = 0; i < this.lp.length; i += 3) { this.lb[i] = this.lp[i] - cam[0]; this.lb[i + 1] = this.lp[i + 1] - cam[1]; this.lb[i + 2] = this.lp[i + 2] - cam[2]; } this.lights.geometry.attributes.position.needsUpdate = true; this.px.value = px;

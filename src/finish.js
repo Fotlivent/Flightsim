@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { U, WSH } from './glsl.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 // Acabats: gra, ratllades i brutícia projectats sobre qualsevol peça (sense coordenades de
 // textura) i oclusió ambiental calculada en l'espai de l'avió, perquè els racons siguin foscos.
@@ -19,14 +20,20 @@ let T; const tex = () => T ||= (() => { const a = lattice(128, 11), b = lattice(
 const KIND = { paint: ['paint', 5, 0.16, 0.34, 0.3, 0.35], crackle: ['paint', 9, 0.42, 0.22, 0.22, 0.12], metal: ['paint', 6, 0.05, 0.2, 0.34, 0.5], leather: ['leather', 7, 0.5, 0.45, 0.3, 0.15], cloth: ['cloth', 5, 0.4, 0.4, 0.1, 0], rubber: ['paint', 6, 0.2, 0.3, 0.2, 0.1], skin: ['paint', 1.1, 0.012, 0.07, 0.07, 0.14] };
 export function finish(m, kind, ao) {
   const [t, sc, nk, tk, rk, sk] = KIND[kind]; m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uDet: { value: tex()[t] }, uDK: { value: new THREE.Vector4(nk, tk, rk, sk) }, uDS: { value: sc }, uInv: ao.inv });
-    s.vertexShader = 'uniform mat4 uInv; varying vec3 vDp, vDn, vAo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDp = position; vDn = normal; vAo = (uInv * modelMatrix * vec4(position, 1.)).xyz;');
-    s.fragmentShader = 'uniform sampler2D uDet; uniform vec4 uDK; uniform float uDS; uniform mat3 normalMatrix; varying vec3 vDp, vDn, vAo;\n' + `float aoAt(vec3 p){ ${ao.glsl} }\n` + s.fragmentShader
+    Object.assign(s.uniforms, { uDet: { value: tex()[t] }, uDK: { value: new THREE.Vector4(nk, tk, rk, sk) }, uDS: { value: sc }, uInv: ao.inv, uWS: U.uWS, uWM: U.uWM, uWOn: U.uWOn, uSun: U.uSun });
+    s.vertexShader = 'uniform mat4 uInv; varying vec3 vDp, vDn, vAo, vWw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDp = position; vDn = normal; vWw = (modelMatrix * vec4(position, 1.)).xyz; vAo = (uInv * vec4(vWw, 1.)).xyz;');
+    s.fragmentShader = 'uniform sampler2D uDet; uniform vec4 uDK; uniform float uDS; uniform mat3 normalMatrix; varying vec3 vDp, vDn, vAo, vWw; uniform vec3 uSun;\n' + WSH + `float aoAt(vec3 p){ ${ao.glsl} }\n` + s.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec3 dw = pow(abs(normalize(vDn)), vec3(5.)); dw /= dw.x + dw.y + dw.z; vec4 dx = texture2D(uDet, vDp.zy * uDS), dy = texture2D(uDet, vDp.xz * uDS), dz = texture2D(uDet, vDp.xy * uDS), dt = dx * dw.x + dy * dw.y + dz * dw.z;
   diffuseColor.rgb *= 1. + (dt.b - .5) * 2. * uDK.y; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.6 + .035, dt.a * uDK.w);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + (dt.b - .5) * 1.6 * uDK.z + dt.a * uDK.w * .15, .04, 1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec2 a = dx.xy - .5, b = dy.xy - .5, c = dz.xy - .5; vec3 g = vec3(0., a.y, a.x) * dw.x + vec3(b.x, 0., b.y) * dw.y + vec3(c.xy, 0.) * dw.z; normal = normalize(normal - normalMatrix * g * uDK.x * 6.); }')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+ { float ws = worldShadow(vWw + uSun * .12, vec3(0.)); reflectedLight.directDiffuse *= ws; reflectedLight.directSpecular *= ws;
+#ifdef USE_CLEARCOAT
+ clearcoatSpecularDirect *= ws;
+#endif
+ }`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float ao = aoAt(vAo); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; }');
   }; m.customProgramCacheKey = () => t + ao.key; return m;
 }

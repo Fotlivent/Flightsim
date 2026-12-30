@@ -10,6 +10,13 @@ export const DELTA = {
   na: [[0, 60], [1000, 105], [2000, 150], [3000, 178], [4000, 192], [5000, 194], [6000, 180], [7000, 158], [7800, 128], [8600, 60]], boost: 1.72, idle: 1150, cut: 7600, Ie: 0.13,
   gears: [-3.1, 0, 3.0, 2.15, 1.65, 1.33, 1.10, 0.92], final: 4.85, front: 0.47, lock: 33 * Math.PI / 180, cda: 0.86, cl: 0.42, brake: [1950, 1020], hand: 2300,
 };
+// Impreza: motor bòxer de menys parell a baix i més llarg, turbo més gros, sis marxes curtes i centre
+// de masses baix; entra millor als revolts i surt una mica menys fort
+export const IMPREZA = {
+  ...DELTA, type: 'impreza', name: 'Subaru Impreza Grup A', m: 1230, I: [1590, 1800, 440], h: 0.43, a: 1.10, b: 1.42, tw: 1.51, R: 0.310, half: [0.885, 1.89, 2.34], roof: 1.385,
+  k: [56e3, 50e3], arb: [18e3, 22e3], na: [[0, 55], [1000, 98], [2000, 142], [3000, 176], [4000, 198], [5000, 203], [6000, 190], [7000, 164], [7800, 130], [8600, 60]], boost: 1.66, idle: 1050, cut: 7700, Ie: 0.12,
+  gears: [-3.1, 0, 2.95, 2.15, 1.67, 1.35, 1.12, 0.93], final: 4.90, front: 0.45, cda: 0.80, cl: 0.52, brake: [2000, 1060],
+};
 // superfícies: asfalt, grava, terreny → [adherència, lliscament màxim longitudinal, lateral, residual, resistència]
 const SURF = [[1, 0.105, 0.135, 0.80, 0.013], [0.60, 0.20, 0.26, 0.94, 0.035], [0.46, 0.22, 0.30, 0.92, 0.075]];
 export class Car {
