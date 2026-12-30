@@ -5,6 +5,7 @@ export const U = {
   uSky: { value: null }, uCamH: { value: 1000 }, uHaze: { value: 6e-5 }, uTime: { value: 0 }, uOrg: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector3(5, 0, 5) },
   uCMap: { value: null }, uCOff: { value: new THREE.Vector2() }, uCov: { value: 0.3 }, uCBase: { value: 1500 }, uCTop: { value: 2500 }, uSnow: { value: 2900 }, uWet: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 },
   uShTex: { value: null }, uShMat: { value: new THREE.Matrix4() }, uShOn: { value: 0 }, uNoise: { value: null },
+  uHP: { value: new THREE.Vector3() }, uHD: { value: new THREE.Vector3(0, 0, -1) }, uHL: { value: 0 }, // fars del cotxe
 };
 export const COMMON = /* glsl */`
 precision highp float; precision highp sampler3D;
@@ -12,6 +13,11 @@ uniform vec3 uSun, uSunCol, uAmb, uWind; uniform vec4 uOrg; uniform vec2 uCOff;
 uniform sampler2D uSky, uCMap, uShTex, uNoise; uniform mat4 uShMat;
 uniform float uCamH, uHaze, uTime, uCov, uCBase, uCTop, uSnow, uWet, uNight, uFlash, uShOn;
 const float PI = 3.14159265, RE = 6371000.0;
+uniform vec3 uHP, uHD; uniform float uHL;
+vec3 headLight(vec3 P, vec3 n){
+  if (uHL < .01) return vec3(0.); vec3 l = P - uHP; float d = length(l); l /= d; float c = dot(l, uHD); if (c < .6) return vec3(0.); vec3 r = normalize(vec3(-uHD.z, 0., uHD.x)); vec2 a = vec2(dot(l, r), l.y - uHD.y);
+  float k = exp(-a.x * a.x * 9. - a.y * a.y * 46.) + 1.6 * exp(-a.x * a.x * 60. - a.y * a.y * 190.); return vec3(1., .90, .72) * uHL * k * (.35 + .65 * max(dot(-l, n), 0.)) / (1. + d * d * .0011) * smoothstep(.0, 3., d);
+}
 vec2 skyUV(vec3 d){
   float el = asin(clamp(d.y, -1., 1.)), v = 0.5 + 0.5 * sign(el) * sqrt(abs(el) / (PI * .5));
   vec2 a = normalize(d.xz + 1e-6), s = normalize(uSun.xz + 1e-6);

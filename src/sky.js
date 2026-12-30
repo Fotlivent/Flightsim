@@ -84,6 +84,7 @@ void main(){
   float a0 = uCamH, disL = d.y * d.y - 4. * k * (a0 - lo), disH = d.y * d.y - 4. * k * (a0 - hi);
   if (a0 > hi) { if (disH < 0. || d.y > 0.) { gl_FragColor = vec4(0.); return; } t0 = (-d.y - sqrt(disH)) / (2. * k); if (disL > 0.) t1 = min(t1, (-d.y - sqrt(disL)) / (2. * k)); else t1 = min(t1, (-d.y + sqrt(disH)) / (2. * k)); }
   else { t1 = min(t1, (-d.y + sqrt(max(disH, 0.))) / (2. * k)); if (a0 < lo) t0 = (-d.y + sqrt(max(disL, 0.))) / (2. * k); else if (d.y < 0. && disL > 0.) t1 = min(t1, (-d.y - sqrt(disL)) / (2. * k)); }
+  if (t1 <= t0 && z < 1.) { gl_FragColor = vec4(0., 0., 0., -1.); return; } // tapat per una cosa propera: marca a = -1
   vec4 res = vec4(0.); float tm = min(t0 + 3000., 60000.);
   if (t1 > t0) {
     float jit = fract(ign(gl_FragCoord.xy) + uFrame * .61803399), T = 1., tw = 0., wt = 0.; vec3 C = vec3(0.); float mu = dot(d, uSun);
@@ -102,7 +103,7 @@ void main(){
     float A = 1. - T; if (wt > 0.) { tm = tw / wt; vec3 P = d * tm; vec3 cc = C / max(A, 1e-4); cc = haze(cc, P); float fade = 1. - smoothstep(52000., 88000., tm); res = vec4(cc * A * fade, A * fade); }
   }
   vec4 pc = uPrevVP * vec4(d * tm + uMove, 1.); vec2 pu = pc.xy / pc.w * .5 + .5;
-  if (pc.w > 0. && all(greaterThan(pu, vec2(0.))) && all(lessThan(pu, vec2(1.)))) res = mix(res, texture2D(tPrev, pu), uKeep);
+  if (pc.w > 0. && all(greaterThan(pu, vec2(0.))) && all(lessThan(pu, vec2(1.)))) { vec4 h = texelFetch(tPrev, ivec2(pu * vec2(textureSize(tPrev, 0))), 0); if (h.a >= 0.) { vec4 g = texture2D(tPrev, pu); res = mix(res, g.a < h.a - .25 ? h : max(g, 0.), uKeep); } }
   gl_FragColor = res;
 }`;
 

@@ -24,3 +24,11 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0 0 14px}dt{c
 @media(max-width:860px){#menu{display:block}.panel,.panel.help{width:100%}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 #ols { position: fixed; right: 24px; top: 50%; width: 120px; height: 110px; transform: translateY(-50%); pointer-events: none; }
+
+/* notes del copilot i cronòmetre */
+#rally{position:fixed;inset:14px 16px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.9)}#rnotes{display:flex;gap:8px;align-items:flex-start}
+#rnotes div{display:grid;grid-template-columns:62px auto;column-gap:8px;align-items:center;padding:7px 14px 7px 8px;background:rgba(12,16,18,.74);border-radius:5px;min-width:132px}#rnotes svg{width:62px;height:62px;grid-row:1/3}#rnotes b{font-size:42px;line-height:.9;font-weight:700}#rnotes small{font-size:17px;line-height:1;color:#e6eae4}#rnotes em{font-style:normal;font-size:13px;grid-column:1/3;color:#e6eae4}
+#rnotes .nx{grid-template-columns:38px auto;min-width:84px;padding:6px 10px 6px 6px;opacity:.86}#rnotes .nx svg{width:38px;height:38px}#rnotes .nx b{font-size:25px}#rnotes .nx small{font-size:13px}
+#rnotes .g0{color:#ff5a4c}#rnotes .g1{color:#ff7d45}#rnotes .g2{color:#ffab3d}#rnotes .g3{color:#f6d13a}#rnotes .g4{color:#c4e25a}#rnotes .g5{color:#8fe08a}
+#rtime{text-align:right}#rclock{display:block;font-size:44px;line-height:1;font-weight:600}#rtime i{display:block;width:190px;height:4px;background:rgba(255,255,255,.25);margin-top:8px}#rtime u{display:block;height:100%;width:0;background:var(--y)}
+#rally:not([hidden])~#tag{top:84px}

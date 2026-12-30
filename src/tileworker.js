@@ -2,8 +2,9 @@
 // d'aigua i posicions d'arbres i edificis deduïdes de la mateixa ortofoto.
 import { toWorld, tileLon, tileLat } from './geo.js';
 import { flatten, airportsNear, PLACES } from './airports.js';
+import { RallyGeo } from './rallygeo.js';
 const N = 64, W = N + 1, TEX = 512;
-let has = null;
+let has = null, rallyP = null;
 const dem = new Map(), DEM_MAX = 48;
 const cv = new OffscreenCanvas(256, 256), cx = cv.getContext('2d', { willReadFrequently: true });
 const tc = new OffscreenCanvas(TEX, TEX), tx = tc.getContext('2d', { willReadFrequently: true });
@@ -39,7 +40,7 @@ async function loadCity(z, x, y, H) {
 }
 // Corba que acosta el color de l'ortofoto PNOA al de Sentinel-2 (ajustada amb parelles de rajoles).
 const LUT = [[0.9, 1.22, -6], [0.86, 1.2, -7], [0.8, 1.2, -4]].map(([g, p, o]) => Uint8ClampedArray.from({ length: 256 }, (_, i) => (i / 255) ** p * 255 * g + o));
-const rnd = s => { s = Math.imul(s ^ (s >>> 15), 2246822519); s = Math.imul(s ^ (s >>> 13), 3266489917); return ((s ^ (s >>> 16)) >>> 0) / 4294967296; };
+const cl = (v, a, b) => Math.min(b, Math.max(a, v)), rnd = s => { s = Math.imul(s ^ (s >>> 15), 2246822519); s = Math.imul(s ^ (s >>> 13), 3266489917); return ((s ^ (s >>> 16)) >>> 0) / 4294967296; };
 
 async function build({ z, x, y }) {
   // --- relleu
@@ -62,6 +63,9 @@ async function build({ z, x, y }) {
   const [ccx, ccz] = toWorld(tileLon(x + 0.5, z), tileLat(y + 0.5, z));
   const [e0x, e0z] = toWorld(tileLon(x, z), tileLat(y, z)), rad = Math.hypot(e0x - ccx, e0z - ccz);
   const aps = airportsNear(ccx, ccz, rad);
+  // tram de ral·li: relleu de 2 m a la vora de la carretera i terreny tallat per la calçada
+  const rg = z >= 12 && rallyP ? await rallyP : null, inR = rg && rg.near(ccx, ccz, rad + 430) ? rg : null, sp = rad * 1.414 / N, fo = [0, 0];
+  if (inR) { const ks = new Set(), q = Math.min(rad, 4000); for (let a = -q; a <= q + 255; a += 256) for (let b = -q; b <= q + 255; b += 256) ks.add(inR.cellKey(ccx + Math.min(a, q), ccz + Math.min(b, q))); await Promise.all([...ks].map(k => inR.load(k))); }
   const M = W + 2, P = new Float32Array(M * M * 3), raw = new Float32Array(M * M);
   for (let j = 0; j < M; j++) {
     const v = (j - 1) / N, lat = tileLat(y + v, z);
@@ -69,6 +73,7 @@ async function build({ z, x, y }) {
       const u = (i - 1) / N, [wx, wz] = toWorld(tileLon(x + u, z), lat), k = j * M + i;
       let h = sample(u, v); raw[k] = h; h = Math.max(h, 0);
       if (aps.length) { const f = flatten(h, wx, wz, aps); if (Math.abs(f - h) > 0.01) raw[k] = Math.max(raw[k], f); h = f; }
+      if (inR) { const f = inR.fine(wx, wz, fo); if (f) h += (f[0] - h) * f[1]; h = inR.carve(wx, wz, h, z >= 18 ? 0 : sp); }
       P[k * 3] = wx - ccx; P[k * 3 + 1] = h; P[k * 3 + 2] = wz - ccz;
     }
   }
@@ -117,7 +122,14 @@ async function build({ z, x, y }) {
     }
   }
   // --- vegetació i edificis
-  let trees = null, houses = null;
+  let trees = null, houses = null, veg = null;
+  if (inR && z === 16) { // arbres del tram: posicions tretes de la foto, lluny de la calçada
+    const T = [], size = rad * 1.414, step = 5.2 / size * TEX; for (let a = step / 2; a < TEX - 1; a += step) for (let b = step / 2; b < TEX - 1; b += step) {
+      const sd = (x * 7919 + y * 104729 + (a * 512 + b) * 31) | 0, i = cl(a + (rnd(sd) - 0.5) * step | 0, 0, TEX - 1), j = cl(b + (rnd(sd + 1) - 0.5) * step | 0, 0, TEX - 1), o = (j * TEX + i) * 4, r = D[o], g = D[o + 1], l = r + g + D[o + 2]; if (!D[o + 3] || !(g > r * 0.97 && g > D[o + 2] * 1.08 && l < 235)) continue;
+      const u = i * st, v = j * st, i0 = Math.min(N - 1, u | 0), j0 = Math.min(N - 1, v | 0), f = u - i0, e = v - j0, k = j0 * W + i0, m = q => (q(k) * (1 - f) + q(k + 1) * f) * (1 - e) + (q(k + W) * (1 - f) + q(k + W + 1) * f) * e, X = m(q => pos[q * 3]), Z = m(q => pos[q * 3 + 2]); let clear = 99; inR.around(X + ccx, Z + ccz, 12, (R, q, t, s) => { clear = Math.min(clear, Math.abs(s) - inR.width(R, q)); }); if (clear < 2.6) continue;
+      const dark = 1 - l / 235; T.push(X + ccx, m(q => heights[q]), Z + ccz, clear < 7 ? 1.4 + rnd(sd + 2) * 2.4 : 2.6 + rnd(sd + 2) * 4 + dark * 3.5, rnd(sd + 3)); }
+    veg = new Float32Array(T);
+  }
   const city = z >= 13 && has?.['bld' + z]?.has(`${x}/${y}`) ? await loadCity(z, x, y, heights) : null;
   if (z === 15) {
     const T = [], H = [], size = Math.abs(P[(M + M - 2) * 3] - P[(M + 1) * 3]), mpp = size / TEX;
@@ -148,16 +160,16 @@ async function build({ z, x, y }) {
     trees = new Float32Array(T); houses = new Float32Array(H);
   }
   const bitmap = await createImageBitmap(im, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  return { pos, nor, heights, lo, hi, cx: ccx, cz: ccz, rad, bitmap, trees, houses, city, leaf: fine && !got };
+  return { veg, pos, nor, heights, lo, hi, cx: ccx, cz: ccz, rad, bitmap, trees, houses, city, leaf: fine && !got };
 }
 // La llenç és compartit: una rajola cada vegada.
 let chain = Promise.resolve();
 self.onmessage = e => {
   const m = e.data;
-  if (m.manifest) { has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); return; }
+  if (m.manifest) { has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); if (has.rally?.size) rallyP = fetch('/rally/stage.json').then(r => r.json()).then(s => new RallyGeo(s)).catch(() => null); return; }
   chain = chain.then(async () => {
     let r; try { r = await build(m); } catch (err) { r = { error: String(err) }; }
     r.key = m.key;
-    self.postMessage(r, [r.pos?.buffer, r.nor?.buffer, r.heights?.buffer, r.bitmap, r.trees?.buffer, r.houses?.buffer, r.city?.a.buffer, r.city?.b.buffer, r.city?.h.buffer, r.city?.i.buffer, r.city?.top.buffer].filter(Boolean));
+    self.postMessage(r, [r.pos?.buffer, r.nor?.buffer, r.heights?.buffer, r.bitmap, r.trees?.buffer, r.veg?.buffer, r.houses?.buffer, r.city?.a.buffer, r.city?.b.buffer, r.city?.h.buffer, r.city?.i.buffer, r.city?.top.buffer].filter(Boolean));
   });
 };

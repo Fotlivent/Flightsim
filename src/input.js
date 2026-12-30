@@ -15,7 +15,7 @@ export function readPad(pad, m) {
 const curve = (v, dz = 0.09, ex = 1.7) => { const a = Math.abs(v); return a < dz ? 0 : Math.sign(v) * ((a - dz) / (1 - dz)) ** ex; };
 export class Input {
   constructor(canvas, act) {
-    this.keys = new Set(); this.act = act; this.pitch = this.roll = this.yaw = 0; this.look = { x: 0, y: 0, zoom: 1, held: 0 }; this.prev = {}; this.pad = null; this.invert = false; this.mouseFly = false; this.mx = this.my = 0; this.usingPad = 0; this.capture = null; this.enabled = true;
+    this.keys = new Set(); this.act = act; this.pitch = this.roll = this.yaw = 0; this.look = { x: 0, y: 0, zoom: 1, held: 0 }; this.prev = {}; this.pad = null; this.invert = false; this.mouseFly = false; this.mx = this.my = 0; this.usingPad = 0; this.capture = null; this.enabled = true; this.car = { steer: 0, gas: 0, brake: 0, hand: 0 };
     addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.target.matches?.('input,select')) return; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) { if (!this.enabled && e.code === 'Tab') return; if (this.enabled) e.preventDefault(); } if (!e.repeat) { this.keys.add(e.code); act(e.code, e); } });
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear());
     let drag = false; canvas.addEventListener('pointerdown', e => { drag = true; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointerup', () => { drag = false; });
@@ -27,6 +27,7 @@ export class Input {
   mapFor(p) { if (this.mapId !== p.id) { this.mapId = p.id; let s = null; try { s = JSON.parse(localStorage.getItem(this.key(p.id))); } catch { } this.map = s || (p.mapping === 'standard' ? STD : null); this.custom = !!s; } return this.map; }
   current() { const l = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected && p.axes.length >= 2 && p.buttons.length >= 4); return l.find(p => p.index === this.lastPad) || l.find(p => /nimbus|steelseries/i.test(p.id)) || l[0] || null; }
   poll(dt, ac) {
+    if (ac.car) return this.pollCar(dt, ac);
     const k = this.keys, c = ac.ctl, d = (a, b) => (k.has(a) ? 1 : 0) - (k.has(b) ? 1 : 0); let P = d('ArrowDown', 'ArrowUp'), R = d('ArrowRight', 'ArrowLeft'), Y = d('KeyD', 'KeyA');
     const ramp = (v, t, up, dn) => v + cl(t - v, -dt * (Math.abs(t) > 0.01 ? up : dn), dt * (Math.abs(t) > 0.01 ? up : dn));
     this.kp = ramp(this.kp || 0, P, 2.2, 5); this.kr = ramp(this.kr || 0, R, 3.2, 6); this.ky = ramp(this.ky || 0, Y, 2, 4);
@@ -50,6 +51,13 @@ export class Input {
     this.usingPad = Math.max(0, this.usingPad - dt); this.pitch = cl(p, -1, 1); this.roll = cl(r, -1, 1); this.yaw = cl(y, -1, 1);
     const park = c.park ? 1 : 0; c.brakeL = Math.max(brake * (1 - Math.max(0, this.yaw) * 0.6), park); c.brakeR = Math.max(brake * (1 - Math.max(0, -this.yaw) * 0.6), park);
     this.look.held = Math.max(0, this.look.held - dt);
+  }
+  // Cotxe: direcció progressiva amb el teclat (més lenta com més de pressa vas) i analògica amb el comandament
+  pollCar(dt, ac) {
+    const k = this.keys, on = (...a) => a.some(x => k.has(x)) ? 1 : 0, C = this.car, go = (v, t, r) => v + cl(t - v, -dt * r, dt * r), v = Math.abs(ac.speed), t = on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'); let s = this.ks = go(this.ks || 0, t, t && Math.sign(t) === Math.sign(this.ks || t) ? 3.4 / (1 + v / 45) : 6.5), gas = this.kg = go(this.kg || 0, on('ArrowUp', 'KeyW'), 5), brk = this.kb = go(this.kb || 0, on('ArrowDown', 'KeyS'), 4.5), hand = on('Space');
+    if (this.mouseFly) s += curve(this.mx, 0.03, 1.3); const pad = this.current(); this.pad = pad; this.padLook = null; const m = pad && !this.capture ? this.mapFor(pad) : null;
+    if (m) { const r = n => readPad(pad, m[n]), lx = curve(r('lx'), 0.07, 1.45); if (Math.abs(lx) > 0.02 || r('R2') > 0.05) this.usingPad = 5; this.ps = go(this.ps || 0, lx, 9); s += this.ps; gas = Math.max(gas, cl(r('R2') * 1.06, 0, 1)); brk = Math.max(brk, cl(r('L2') * 1.06, 0, 1)); hand = Math.max(hand, r('A') > 0.5 ? 1 : 0); const rx = curve(r('rx'), 0.12, 1.5), ry = curve(r('ry'), 0.12, 1.5); this.padLook = [rx, ry]; if (rx || ry) this.look.held = 1.2; for (const n of ['B', 'X', 'Y', 'up', 'down', 'left', 'right', 'menu', 'more', 'L3', 'R3', 'A', 'L1', 'R1']) { const o = r(n) > 0.5; if (o && !this.prev[n]) this.act('pad:' + n); this.prev[n] = o; } }
+    this.usingPad = Math.max(0, this.usingPad - dt); this.look.held = Math.max(0, this.look.held - dt); C.steer = cl(s, -1, 1); C.gas = gas; C.brake = brk; C.hand = hand;
   }
   // Assistent: retorna una promesa per a cada pas; compara amb la posició de repòs.
   startWizard(onStep, onEnd) {

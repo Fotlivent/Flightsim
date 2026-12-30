@@ -36,6 +36,7 @@ async function manifest() {
     for (const x of await fs.readdir(dir).catch(() => [])) for (const f of await fs.readdir(path.join(dir, x))) if (/^\d+\.(png|jpg|bin)$/.test(f)) list.push(`${x}/${parseInt(f)}`);
     out[k + z] = list;
   }
+  out.rally = (await fs.stat(path.join(ROOT, 'data/rally/stage.json')).catch(() => null)) ? ['riudecanyes'] : [];
   return JSON.stringify(out);
 }
 const server = http.createServer(async (req, res) => {
@@ -48,9 +49,10 @@ const server = http.createServer(async (req, res) => {
     if (m) {
       const [, kind, z, x, y, ext] = m, file = path.join(ROOT, 'data', kind, z, x, `${y}.${ext}`);
       let b = await fs.readFile(file).catch(() => null);
-      if (!b && kind === 'img' && +z >= 14 && +z <= 18) b = await streamTile(+z, +x, +y, file).catch(() => null);
+      if (!b && kind === 'img' && +z >= 14 && +z <= 19) b = await streamTile(+z, +x, +y, file).catch(() => null);
       return b?.length ? send(200, b, MIME['.' + ext] || 'application/octet-stream', 'public, max-age=604800') : send(404);
     }
+    const q = p.match(/^rally\/(stage\.json|h\/-?\d{1,5}_-?\d{1,5}\.bin)$/); if (q) return send(200, await fs.readFile(path.join(ROOT, 'data/rally', q[1])), MIME[path.extname(q[1])] || 'application/octet-stream');
     p = path.posix.normalize(p);
     if (!PUBLIC.some(a => p === a || (a.endsWith('/') && p.startsWith(a)))) return send(404);
     return send(200, await fs.readFile(path.join(ROOT, p)), MIME[path.extname(p)] || 'application/octet-stream');

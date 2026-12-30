@@ -6,9 +6,11 @@ export class Post {
     this.r = r; const rgb = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }; this.world = hdr(2, 2, { ...rgb, samples: 2, depthBuffer: true }); this.world.depthTexture = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
     this.plane = hdr(2, 2, { samples: 2, depthBuffer: true }); this.comp = hdr(2, 2, rgb); this.mips = Array.from({ length: 6 }, () => hdr(2, 2, rgb)); this.ups = Array.from({ length: 5 }, () => hdr(2, 2, rgb));
     // núvols a baixa resolució: ampliació conscient de la profunditat
-    this.cComp = pass(V + `uniform sampler2D tW, tC, tP; uniform vec2 uC;
-      void main(){ vec4 w = texture2D(tW, vUv), c = texture2D(tC, vUv); vec2 e = uC; c = c * .4 + .15 * (texture2D(tC, vUv + vec2(e.x, 0.)) + texture2D(tC, vUv - vec2(e.x, 0.)) + texture2D(tC, vUv + vec2(0., e.y)) + texture2D(tC, vUv - vec2(0., e.y)));
-      vec3 o = w.rgb * (1. - c.a) + c.rgb; vec4 p = texture2D(tP, vUv); gl_FragColor = vec4(min(o * (1. - p.a) + p.rgb, 300.), 1.); }`, { tW: { value: null }, tC: { value: null }, tP: { value: null }, uC: { value: new THREE.Vector2() } });
+    this.cComp = pass(V + `uniform sampler2D tW, tC, tP, tD; uniform vec2 uC; uniform float uNear;
+      void main(){ vec4 w = texture2D(tW, vUv), c = vec4(0.); vec2 q = vUv / uC - .5; ivec2 b = ivec2(floor(q + .5)), mx = ivec2(1. / uC + .5) - 1; float sw = 0., oc = 0.;
+      for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { ivec2 p = b + ivec2(i, j); vec4 v = texelFetch(tC, clamp(p, ivec2(0), mx), 0); vec2 d = vec2(p) - q; float k = exp(-dot(d, d) * 1.25); if (v.a < 0.) oc = 1.; else { c += v * k; sw += k; } }
+      if (sw > 0.) c /= sw; if (oc > .5 && uNear / max(1. - texture2D(tD, vUv).r, 1e-9) < 2500.) c = vec4(0.);
+      vec3 o = w.rgb * (1. - c.a) + c.rgb; vec4 p = texture2D(tP, vUv); gl_FragColor = vec4(min(o * (1. - p.a) + p.rgb, 300.), 1.); }`, { tW: { value: null }, tC: { value: null }, tP: { value: null }, tD: { value: null }, uNear: { value: 1 }, uC: { value: new THREE.Vector2() } });
     this.down = pass(V + `uniform sampler2D t; uniform vec2 e; uniform float k; void main(){ vec3 a = texture2D(t, vUv + e * vec2(-1.)).rgb + texture2D(t, vUv + e * vec2(1., -1.)).rgb + texture2D(t, vUv + e * vec2(-1., 1.)).rgb + texture2D(t, vUv + e).rgb; vec3 b = texture2D(t, vUv).rgb; vec3 c = a * .2 + b * .2; if (k > 0.) { float l = max(c.r, max(c.g, c.b)); c *= max(0., l - k) / max(l, 1e-4); c = min(c, 40.); } gl_FragColor = vec4(c, 1.); }`, { t: { value: null }, e: { value: new THREE.Vector2() }, k: { value: 0 } });
     this.up = pass(V + `uniform sampler2D t, u; uniform vec2 e; void main(){ vec3 a = vec3(0.); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) a += texture2D(t, vUv + e * vec2(float(i), float(j))).rgb * (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); gl_FragColor = vec4(texture2D(u, vUv).rgb + a / 16. * .9, 1.); }`, { t: { value: null }, u: { value: null }, e: { value: new THREE.Vector2() } });
     this.out = pass(V + `uniform sampler2D tC, tB, tN; uniform float uExp, uTime, uRain, uIn, uG, uAsp, uSpeed, uFl; uniform vec2 uR;
@@ -27,8 +29,8 @@ export class Post {
     this.w = w; this.h = h; this.world.setSize(w, h); this.plane.setSize(w, h); this.comp.setSize(w, h); let a = w, b = h;
     this.mips.forEach((m, i) => { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); m.setSize(a, b); if (i < 5) this.ups[i].setSize(a, b); });
   }
-  finish(cloudTex, cw, ch) {
-    const { r, cComp: c } = this; c.u.tW.value = this.world.texture; c.u.tC.value = cloudTex; c.u.tP.value = this.plane.texture; c.u.uC.value.set(1 / cw, 1 / ch); draw(r, c, this.comp);
+  finish(cloudTex, cw, ch, near = 1) {
+    const { r, cComp: c } = this; c.u.tW.value = this.world.texture; c.u.tC.value = cloudTex; c.u.tD.value = this.world.depthTexture; c.u.uNear.value = near; c.u.tP.value = this.plane.texture; c.u.uC.value.set(1 / cw, 1 / ch); draw(r, c, this.comp);
     let src = this.comp; this.mips.forEach((m, i) => { this.down.u.t.value = src.texture; this.down.u.e.value.set(1 / src.width, 1 / src.height); this.down.u.k.value = i ? 0 : 1.6; draw(r, this.down, m); src = m; });
     let low = this.mips[5]; for (let i = 4; i >= 0; i--) { this.up.u.t.value = low.texture; this.up.u.u.value = this.mips[i].texture; this.up.u.e.value.set(1 / low.width, 1 / low.height); draw(r, this.up, this.ups[i]); low = this.ups[i]; }
     this.out.u.tC.value = this.comp.texture; this.out.u.tB.value = low.texture; draw(r, this.out, null);

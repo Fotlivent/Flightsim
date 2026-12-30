@@ -36,10 +36,19 @@ void main(){
       float k = (a.b - .5) * .8 + (b.b - .5) * .7 + (c.b - .5) * .7 * smoothstep(.4, .9, nr); alb *= 1. + k * nr * 1.05;
       n = normalize(n + vec3(a.x - .5, 0., a.y - .5) * .5 * nr);
     }
+    if (d < 170.) { // arran de terra la foto no dona prou detall: pedra als talussos, terra i brossa al pla
+      float dn = 1. - smoothstep(35., 170., d), st = smoothstep(.86, .66, n.y); vec2 q = vec2(abs(n.x) > abs(n.z) ? wp.y : wp.x, vH);
+      vec3 r1 = texture2D(uNoise, q / vec2(3.1, 1.15) + texture2D(uNoise, q / 9.).rg * .25).rgb, r2 = texture2D(uNoise, q / .57).rgb, g1 = texture2D(uNoise, wp / .43).rgb, g2 = texture2D(uNoise, wp.yx / 2.3).rgb;
+      float lu = dot(alb, vec3(.3, .55, .15)), gn = smoothstep(.98, 1.12, alb.g / max(alb.r, .01)); lu = mix(lu, .13, .45);
+      float cr = smoothstep(.03, .0, abs(r1.b - .5)) * .5; vec3 rock = mix(vec3(1.18, .98, .78), vec3(1.0, .97, .92), r1.g) * lu * (.55 + .75 * r1.b + .5 * (r2.b - .5)) * (1. - cr) * 1.12;
+      float tuft = smoothstep(.50, .62, g2.b + (g1.b - .5) * .35); vec3 soil = mix(vec3(1.28, 1.02, .74), vec3(1.08, .99, .82), g2.g) * lu * (.72 + .62 * g1.b), herb = mix(vec3(1.02, .98, .48), vec3(.66, .92, .36), max(gn, g2.r - .2)) * lu * (.45 + .85 * g1.b);
+      alb = mix(alb, mix(mix(soil, herb, tuft * .85), rock, st), dn * .82);
+      n = normalize(n + (st > .5 ? vec3((r1.x - .5) * .7 + (r2.x - .5) * .5, (r1.y - .5) * .6, (r1.x - r1.y) * .5) : vec3(g1.x - .5, 0., g1.y - .5) * .7 + vec3(g2.x - .5, 0., g2.y - .5) * .4) * dn);
+    }
     float sn = smoothstep(uSnow - 90., uSnow + 260., vH + (texture2D(uNoise, wp / 900.).b - .5) * 420. + (n.y - .8) * 500.) * smoothstep(.45, .72, n.y);
     alb = mix(alb, vec3(.86, .9, .96), sn * .93); alb *= 1. - .3 * uWet * (1. - sn);
     float nl = max(dot(n, uSun), 0.), flat_ = max(uSun.y, 0.);
-    vec3 L = uSunCol * mix(nl, flat_, .25) * sh + uAmb * (.55 + .45 * n.y) + uFlash * vec3(.5, .55, .7);
+    vec3 L = uSunCol * mix(nl, flat_, .25) * sh + uAmb * (.55 + .45 * n.y) + uFlash * vec3(.5, .55, .7) + headLight(vP, n) * 2.;
     col = alb * L;
     if (uNight > .01) { // enllumenat urbà
       float lum = dot(t.rgb, vec3(.33)); vec2 c = floor(wp / 26.), f = fract(wp / 26.) - .5; float r = h21(c);
@@ -76,7 +85,7 @@ void main(){
 }`;
 const INST_FRAG = COMMON + /* glsl */`
 varying vec3 vC, vP, vN2; varying float vY; uniform float uKind;
-void main(){ vec3 n = normalize(vN2); float s = cloudShadow(vP); vec3 c = vC * (uSunCol * max(dot(n, uSun), 0.) * s + uAmb * (.6 + .4 * n.y)) * (uKind < .5 ? .45 + .75 * vY : .6 + .4 * vY);
+void main(){ vec3 n = normalize(vN2); float s = cloudShadow(vP); vec3 c = vC * (uSunCol * max(dot(n, uSun), 0.) * s + uAmb * (.6 + .4 * n.y)) * (uKind < .5 ? .45 + .75 * vY : .6 + .4 * vY) + vC * headLight(vP, n);
   if (uKind < .5) c += vC * uSunCol * .12 * s; else if (uNight > .1) c += step(.5, fract(vY * 3.)) * step(abs(n.y), .3) * vec3(1., .65, .3) * .06 * uNight;
   gl_FragColor = vec4(haze(c, vP), 1.); }`;
 
@@ -106,7 +115,7 @@ export class Terrain {
   node(z, x, y, parent) {
     const [cx, cz] = toWorld(tileLon(x + 0.5, z), tileLat(y + 0.5, z)), [ex, ez] = toWorld(tileLon(x, z), tileLat(y, z)), rad = Math.hypot(ex - cx, ez - cz);
     const t = { key: `${z}/${x}/${y}`, z, x, y, parent, cx, cz, rad, lo: 0, hi: 1500, state: 0, kids: null, mesh: null, used: 0, noSplit: false, born: 0 };
-    t.noSplit = z >= this.maxZ || (z >= 7 && z <= 9 && !inside(t, [-1.2, 37.6, 5.6, 43.9])) || (z >= 10 && !inside(t, [-0.15, 38.55, 4.45, 42.95]));
+    t.noSplit = (z >= 7 && z <= 9 && !inside(t, [-1.2, 37.6, 5.6, 43.9])) || (z >= 10 && !inside(t, [-0.15, 38.55, 4.45, 42.95]));
     if (z === 11 && !t.noSplit) { const q = [0, 1, 2, 3].some(k => this.img12.has(`${x * 2 + (k & 1)}/${y * 2 + (k >> 1)}`)); if (!q) t.noSplit = true; }
     if (z === 10 && !t.noSplit) { let any = false; for (let a = 0; a < 16 && !any; a++) any = this.img12.has(`${x * 4 + (a & 3)}/${y * 4 + (a >> 2)}`); if (!any) t.noSplit = true; }
     this.tiles.set(t.key, t); return t;
@@ -139,7 +148,7 @@ export class Terrain {
     t.used = this.frame; const d = this.dist(t); t.d = d;
     if (t.state === 0) this.request(t, d / t.rad - (6 - t.z) * 0); else if (t.state === 1) t.prio = d / t.rad;
     if (t.state !== 3) { this.want++; return false; }
-    if (d < this.K * t.rad * 1.41 && !t.noSplit) {
+    if (d < this.K * t.rad * 1.41 && !t.noSplit && t.z < (this.stage && this.stage.near(t.cx, t.cz, t.rad + 300) ? 18 : this.maxZ)) {
       if (!t.kids) t.kids = [0, 1, 2, 3].map(k => this.node(t.z + 1, t.x * 2 + (k & 1), t.y * 2 + (k >> 1), t));
       let ok = true; for (const k of t.kids) { k.used = this.frame; if (k.state < 3) { ok = false; k.d = this.dist(k); this.request(k, k.d / k.rad); this.want++; } else if (k.state === 4) { ok = false; } }
       if (ok) { for (const k of t.kids) this.visit(k, fr, out); return true; }
@@ -155,7 +164,7 @@ export class Terrain {
     for (const k of ['position', 'nrm']) g.attributes[k].onUpload(function () { this.array = null; });
     const tex = new THREE.Texture(r.bitmap); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = this.aniso; tex.needsUpdate = true; tex.onUpdate = () => { r.bitmap.close(); tex.onUpdate = null; };
     const p = t.parent, par = p?.tex, m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...U, uCity: { value: this.cities }, uMap: { value: tex }, uPar: { value: par || this.white }, uPT: { value: new THREE.Vector4((t.x & 1) / 2, (t.y & 1) / 2, 0.5, 0) }, uMix: { value: par && !this.booting ? 0 : 1 }, uFine: { value: t.z >= 13 ? 1 : 0 } } });
-    t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
+    if (r.veg) this.onVeg?.(t.key, r.veg); t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
     const mesh = t.mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.renderer.initTexture(tex);
     if (r.city) { t.hi += 90; t.top = r.city.top; t.extra = [cityMesh(t, r.city, tex, new THREE.Vector4(...r.city.m), 11000)]; mesh.add(t.extra[0]); }
     if (r.trees?.length || r.houses?.length) {
@@ -171,7 +180,7 @@ export class Terrain {
     const old = [...this.tiles.values()].filter(t => t.z > 7 && t.used < this.frame - 90 && !t.kids).sort((a, b) => a.used - b.used);
     for (const t of old) {
       if (live < 300) break; const p = t.parent; if (!p?.kids || p.kids.some(k => k.used >= this.frame - 90 || k.kids || k.state === 2)) continue;
-      for (const k of p.kids) { if (k.mesh) { for (const e of k.extra || []) { e.geometry.dispose(); if (e.city) e.material.dispose(); } k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
+      for (const k of p.kids) { if (k.z === 16) this.onVeg?.(k.key, null); if (k.mesh) { for (const e of k.extra || []) { e.geometry.dispose(); if (e.city) e.material.dispose(); } k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
     }
   }
   // Altura exacta de la malla més detallada carregada en un punt.

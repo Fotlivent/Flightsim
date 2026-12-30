@@ -16,6 +16,7 @@
   <div class="row" id="engine"></div>
   <div id="wxline"></div>
 </div>
+<div id="rally" hidden><div id="rnotes"></div><div id="rtime"><b id="rclock"></b><i><u id="rprog"></u></i></div></div>
 <div id="msg" role="status"></div>
 <div id="tag"></div>
 <canvas id="map" hidden></canvas>
@@ -23,15 +24,16 @@
 <div id="load"><div><b>P-51D</b><span id="loadtxt">Carregant el terreny…</span><i><u id="bar"></u></i></div></div>
 <main id="menu" hidden>
   <section class="panel">
-    <header><h1 id="title">Mustang</h1><p>Catalunya i Illes Balears</p></header>
-    <fieldset><legend>Avió</legend><div id="plane" class="chips"></div></fieldset>
-    <fieldset><legend>Sortida</legend><div class="two"><select id="ap" aria-label="Aeroport"></select><select id="mode" aria-label="Tipus de sortida"><option value="rw">A pista, motor en marxa</option><option value="cold">A pista, motor fred</option><option value="air">En vol, 3.500 ft</option><option value="final">Final, 4 NM</option><option value="cat">Portaavions, catapulta</option><option value="trap">Portaavions, final 3 NM</option></select></div></fieldset>
+    <header><h1 id="title">Mustang</h1><p id="sub">Catalunya i Illes Balears</p></header>
+    <fieldset><legend>Vehicle</legend><div id="plane" class="chips"></div></fieldset>
+    <fieldset><legend>Sortida</legend><div class="two"><select id="ap" aria-label="Aeroport"></select><select id="mode" aria-label="Tipus de sortida"><option value="rw">A pista, motor en marxa</option><option value="cold">A pista, motor fred</option><option value="air">En vol, 3.500 ft</option><option value="final">Final, 4 NM</option><option value="cat">Portaavions, catapulta</option><option value="trap">Portaavions, final 3 NM</option></select></div><select id="cmode" aria-label="Punt de sortida del tram" hidden></select></fieldset>
     <fieldset><legend>Temps</legend><div id="wx" class="chips"></div><p id="wxd"></p></fieldset>
     <fieldset><legend>Hora local <output id="hourv"></output></legend><input type="range" id="hour" min="0" max="24" step="0.25"></fieldset>
-    <fieldset class="opts"><legend>Pilotatge</legend>
+    <fieldset class="opts"><legend id="optl">Pilotatge</legend>
       <label>Ajudes<select id="assist"><option value="1">Assistit</option><option value="0">Realista</option></select></label>
-      <label>Capcineig<select id="inv"><option value="0">Enrere puja</option><option value="1">Endavant puja</option></select></label>
-      <label>Combustible<select id="fuel"><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="1">Ple</option></select></label>
+      <label id="boxl" hidden>Canvi<select id="box"><option value="1">Automàtic</option><option value="0">Manual</option></select></label>
+      <label id="invl">Capcineig<select id="inv"><option value="0">Enrere puja</option><option value="1">Endavant puja</option></select></label>
+      <label id="fuell">Combustible<select id="fuel"><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="1">Ple</option></select></label>
       <label>Qualitat<select id="q"><option value="0">Fluida</option><option value="1">Alta</option><option value="2">Màxima</option></select></label>
       <label>Volum<input type="range" id="vol" min="0" max="1" step="0.05"></label>
     </fieldset>
@@ -41,7 +43,7 @@
   <section class="panel help">
     <div id="padhelp"><h2>Nimbus+</h2><dl id="padk"></dl><button id="cal">Calibrar el comandament</button> <button id="calreset" hidden>Esborrar calibratge</button></div>
     <div><h2>Teclat</h2><dl id="keyk"></dl></div>
-    <p class="cred">Relleu: AWS Terrain Tiles (EU-DEM, SRTM). Imatge: Sentinel-2 cloudless 2016 per EOX (dades Copernicus modificades) i PNOA © Instituto Geográfico Nacional, CC BY 4.0. Edificis: Dirección General del Catastro (dades transformades). Pistes: OurAirports. Temps real: Open-Meteo.</p>
+    <p class="cred">Relleu: AWS Terrain Tiles (EU-DEM, SRTM). Imatge: Sentinel-2 cloudless 2016 per EOX (dades Copernicus modificades) i PNOA © Instituto Geográfico Nacional, CC BY 4.0. Edificis: Dirección General del Catastro (dades transformades). Pistes: OurAirports. Carreteres i edificis del tram: © col·laboradors d’OpenStreetMap, ODbL. Relleu de 2 m: © Instituto Geográfico Nacional, CC BY 4.0. Temps real: Open-Meteo.</p>
   </section>
 </main>
 <div id="wiz" hidden><div><h2>Calibrar el comandament</h2><p id="wizt"></p><p id="wizn"></p><button id="wizs">Saltar</button> <button id="wizc">Cancel·lar</button></div></div>

@@ -16,12 +16,12 @@ export function kit(g, M) {
     // grup orientat cap a dins de la cabina: +z local mira al pilot
     side(s, x, y, z, tilt = 0) { const q = new THREE.Group(); q.position.set(s * x, y, z); q.rotation.set(0, -s * PI / 2, 0); q.rotateX(tilt); g.add(q); temp.push(q); return q; },
     at(x, y, z, rx = 0, ry = 0) { const q = new THREE.Group(); q.position.set(x, y, z); q.rotation.set(rx, ry, 0); g.add(q); temp.push(q); return q; },
-    screw(x, y, z, p, r = 0.0032) { K.cyl(r, 0.0016, M.steel, x, y, z, p, PI / 2, 0, 0, r, 12); K.add(new THREE.BoxGeometry(r * 1.5, r * 0.3, 0.0006), M.black, x, y, z + 0.0009, p, 0, 0, (x * 977 + y * 1371) % 3); },
+    screw(x, y, z, p = g, r = 0.0032) { K.cyl(r, 0.0016, M.steel, x, y, z, p, PI / 2, 0, 0, r, 12); K.add(new THREE.BoxGeometry(r * 1.5, r * 0.3, 0.0006), M.black, x, y, z + 0.0009, p, 0, 0, (x * 977 + y * 1371) % 3); },
     plate(w, h, m, p, d = 0.004) { K.box(w, h, d, m, 0, 0, 0, p); for (const a of [-1, 1]) for (const b of [-1, 1]) K.screw(a * (w / 2 - 0.007), b * (h / 2 - 0.007), d / 2 + 0.0006, p); },
     toggle(x, y, p, up = true, guard) { K.cyl(0.0062, 0.0035, M.steel, x, y, 0.0035, p, PI / 2, 0, 0, 0.0062, 6); K.cyl(0.0018, 0.017, M.steel, x, y + (up ? 0.0035 : -0.0035), 0.0115, p, PI / 2 + (up ? -0.42 : 0.42), 0, 0, 0.0027, 10); if (guard) { for (const s of [-1, 1]) K.box(0.0016, 0.026, 0.014, M.red, x + s * 0.0085, y, 0.008, p); K.box(0.0186, 0.02, 0.0018, M.red, x, y + 0.004, 0.0155, p, -0.18); } },
     knob(x, y, p, r = 0.009, a = 0, m = M.knob) { K.cyl(r, 0.012, m, x, y, 0.008, p, PI / 2, 0, 0, r * 1.06, 14); K.cyl(r * 1.35, 0.003, M.black, x, y, 0.003, p, PI / 2); K.add(new THREE.BoxGeometry(r * 0.22, r * 0.95, 0.0008), M.nm, x - Math.sin(a) * r * 0.45, y + Math.cos(a) * r * 0.45, 0.0146, p, 0, 0, a); },
     breaker(x, y, p, out) { K.cyl(0.0046, 0.003, M.steel, x, y, 0.003, p, PI / 2, 0, 0, 0.0046, 6); K.cyl(0.0033, out ? 0.011 : 0.007, M.knob, x, y, 0.0065, p, PI / 2, 0, 0, 0.0033, 10); if (out) K.cyl(0.0034, 0.0014, M.nm, x, y, 0.007, p, PI / 2); },
-    label(t, w, h, x, y, z, p, o) { const q = placard(Array.isArray(t) ? t : [t], w, h, o); q.position.set(x, y, z); p.add(q); return q; },
+    label(t, w, h, x, y, z, p = g, o) { const q = placard(Array.isArray(t) ? t : [t], w, h, o); q.position.set(x, y, z); p.add(q); return q; },
     clamp(x, y, z, r) { K.box(r * 0.8, r * 3, r * 1.4, M.steel, x, y, z); },
     done() { g.updateMatrixWorld(true); for (const q of temp) { for (const c of [...q.children]) g.attach(c); g.remove(q); } },
   }; return K;
