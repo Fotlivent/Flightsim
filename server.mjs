@@ -56,9 +56,21 @@ const server = http.createServer(async (req, res) => {
     return send(200, await fs.readFile(path.join(ROOT, p)), MIME[path.extname(p)] || 'application/octet-stream');
   } catch (e) { send(e.code === 'ENOENT' ? 404 : 500); }
 });
-server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `El port ${PORT} ja està ocupat. Prova: PORT=5252 npm start` : e.message); process.exit(1); });
-server.listen(PORT, '127.0.0.1', () => {
-  const url = `http://localhost:${PORT}/`;
-  console.log(`\n  P-51D Mustang · Catalunya i Balears\n  ${url}\n  (Ctrl+C per aturar)\n`);
-  if (process.argv.includes('--open')) exec(`open "${url}"`);
+let port = PORT;
+const openPage = () => { if (process.argv.includes('--open')) exec(`open "http://localhost:${port}/"`); };
+server.on('error', async e => {
+  if (e.code !== 'EADDRINUSE') { console.error(e.message); process.exit(1); }
+  // Port ocupat: si ja hi ha el simulador, s'aprofita; si és un altre programa, es prova el port següent.
+  const page = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(3000) }).then(r => r.text()).catch(() => '');
+  if (page.includes('<title>Simulador de vol · Catalunya i Balears</title>')) {
+    console.log(`\n  El simulador ja estava engegat: http://localhost:${port}/\n  Ja pots tancar aquesta finestra.\n`);
+    return openPage();
+  }
+  if (port >= PORT + 10) { console.error(`Els ports ${PORT}-${port} estan ocupats.`); process.exit(1); }
+  server.listen(++port, '127.0.0.1');
 });
+server.on('listening', () => {
+  console.log(`\n  Simulador de vol · Catalunya i Balears\n  http://localhost:${port}/\n  (Ctrl+C per aturar)\n`);
+  openPage();
+});
+server.listen(port, '127.0.0.1');
