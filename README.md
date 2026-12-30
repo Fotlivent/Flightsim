@@ -46,7 +46,7 @@ Amb l'F-14 canvien aquests:
 |---|---|
 | R2 | El gas s'atura a potència militar (MIL). Deixa'l anar i torna a prémer per a la postcombustió |
 | Creueta → | Fre aerodinàmic |
-| Creueta ← | Fletxa de l'ala: automàtica, 68°, 45° |
+| Creueta ← | Fletxa de l'ala: automàtica, 68°, 45°. Amb els flaps fora, l'ala queda bloquejada a 20° |
 | Clic palanca esquerra | A terra, engegar motors. En vol, gas automàtic (amb el tren fora manté 15 unitats d'angle d'atac) |
 
 Amb l'F/A-18F valen els mateixos que amb l'F-14, excepte la creueta ←, que canvia la pàgina de la pantalla central (HSI amb mapa, motors, comandaments de vol, combustible). Amb el tren fora, el gas automàtic manté 8,1° d'angle d'atac.
