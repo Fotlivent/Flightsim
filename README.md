@@ -1,6 +1,6 @@
 # Simulador de vol · Catalunya i Balears
 
-P-51D Mustang, Supermarine Spitfire Mk IX, F-14B Tomcat i F/A-18F Super Hornet al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. I dos cotxes de Grup A, el Lancia Delta HF Integrale i el Subaru Impreza, per córrer un tram de ral·li a les carreteres reals de Riudecanyes. Tot funciona en local.
+P-51D Mustang, Supermarine Spitfire Mk IX, F-14B Tomcat i F/A-18F Super Hornet al navegador, sobre el relleu i les ortofotos reals de Catalunya i les Illes Balears. I cinc cotxes (Lancia Delta HF Integrale, Subaru Impreza, Toyota Celica GT-Four, Mini Cooper S de ral·li i MG MGB descapotable del 1969) per córrer dos trams de ral·li a les carreteres reals de Riudecanyes i de la Mussara. Tot funciona en local.
 
 ## Engegar-lo
 
@@ -26,15 +26,16 @@ Baixa del Cadastre (uns 140 MB) la planta i els pisos de cada edifici de Barcelo
 
 La planta i el nombre de pisos són reals i les teulades porten l'ortofoto. L'alçada es calcula a partir dels pisos, i les façanes són generades, no fotografiades. No es fa servir Google Earth perquè les [Photorealistic 3D Tiles no estan disponibles](https://developers.google.com/maps/comms/eea/map-tiles) per a comptes de facturació de l'Espai Econòmic Europeu.
 
-### Tram de ral·li (opcional)
+### Trams de ral·li (opcional)
 
 ```bash
 npm run rally
+npm run rally -- mussara
 ```
 
-Baixa uns 100 MB a `data/`: el traçat de les carreteres (OpenStreetMap), el relleu de 2 m i l'ortofoto de detall (IGN) entre el coll de la Teixeta, Duesaigües i Riudecanyes. Després, reinicia el simulador i tria «Lancia Delta HF Integrale» o «Subaru Impreza Grup A» al menú.
+Cada tram baixa uns 100 MB o menys a `data/`: el traçat de les carreteres (OpenStreetMap), el relleu de 2 m i l'ortofoto de detall (IGN). El primer va del coll de la Teixeta a Riudecanyes per Duesaigües. El segon surt de prop de l'Aleixar, passa per Vilaplana i puja a la Mussara: 16,8 km, de 270 a 980 m d'altitud. Després, reinicia el simulador i tria un cotxe i un tram al menú.
 
-El traçat, els revolts i els pendents són reals. L'amplada de la calçada, les tanques, els senyals i el públic s'han generat a partir d'aquestes dades, i la sortida i l'arribada són aproximades. La numeració del cotxe i la tripulació són inventades.
+El traçat, els revolts i els pendents són reals. L'amplada de la calçada, les tanques, els senyals i el públic s'han generat a partir d'aquestes dades, i la sortida i l'arribada són aproximades. La numeració, les matrícules i les tripulacions són inventades.
 
 ## Comandament (SteelSeries Nimbus+)
 
@@ -61,7 +62,7 @@ Amb l'F-14 canvien aquests:
 
 Amb l'F/A-18F valen els mateixos que amb l'F-14, excepte la creueta ←, que canvia la pàgina de la pantalla central (HSI amb mapa, motors, comandaments de vol, combustible). Amb el tren fora, el gas automàtic manté 8,1° d'angle d'atac.
 
-Amb el Lancia Delta o el Subaru Impreza:
+Amb qualsevol dels cotxes:
 
 | Control | Comandament | Teclat |
 |---|---|---|
@@ -90,6 +91,10 @@ Si algun botó no respon com toca, fes servir «Calibrar el comandament» al men
 - **F/A-18F Super Hornet:** comandaments elèctrics amb límit d'angle d'atac i de càrrega, vores d'atac i flaps programats, alerons abatibles, frenada amb timons i alerons, dos F414-GE-400 i condensació sobre les extensions de l'ala. A la cabina, HUD, dues DDI, UFCD, pantalla central amb mapa mòbil d'imatge de satèl·lit i IFEI mostren dades vives del simulador. Els míssils i l'armament són decoratius.
 - **Lancia Delta HF Integrale:** quatre rodes motrius amb repartiment 47/53, motor turbo amb retard de resposta, sis marxes, suspensió independent i pneumàtics amb lliscament combinat sobre asfalt, grava i mullat. Accelera de 0 a 100 km/h en 4,4 s i arriba a 191 km/h. Els cops fan perdre potència i adherència. Hi ha cronòmetre, dos parcials i millor temps desat.
 - **Subaru Impreza Grup A:** comparteix el model físic del Delta, amb motor bòxer turbo, centre de masses més baix, repartiment 45/55 i sis marxes curtes. Accelera de 0 a 100 km/h en 4,7 s i arriba a 193 km/h. Té quadre digital, so propi de motor bòxer i millor temps a part.
+- **Toyota Celica GT-Four (ST185) Grup A:** quatre rodes motrius i motor turbo. Accelera de 0 a 100 km/h en 4,5 s i arriba a 195 km/h. De nit aixeca els fars escamotejables.
+- **Mini Cooper S de ral·li (1966):** tracció davantera, 810 kg i quatre marxes. Accelera de 0 a 100 km/h en 11 s i arriba a 164 km/h. Porta velocímetre central, comptaquilòmetres mecànic i quatre fars suplementaris que es destapen de nit.
+- **MG MGB Roadster (1969):** cotxe de carrer vermell i descapotat, amb tracció al darrere, quatre marxes i rodes de raigs. Accelera de 0 a 100 km/h en 12,3 s i arriba a 170 km/h.
+- **Millors temps:** cada cotxe té el seu a cada tram.
 - **Imatge:** ombres del sol en quatre mapes (de l'arbre del costat a la muntanya de 15 km enllà), oclusió ambiental, exposició que s'adapta a l'ombra, rajos de sol, desenfocament de moviment i miralls amb imatge real als cotxes i als dos caces. La qualitat «Fluida» del menú desactiva els efectes més cars, i la resolució baixa sola si la GPU no arriba als 60 fps.
 - **Portaavions:** navega cap al vent entre Barcelona i Mallorca i es balanceja amb la mar. Té tres catapultes, quatre cables, pista obliqua a 9°, bola òptica a 3,5°, avisos i nota de l'LSO i aproximació automàtica (ACLS). Al menú, tria l'F-14 o l'F/A-18F i «Portaavions, catapulta» o «Portaavions, final 3 NM».
 - **Meteorologia:** vent, ràfegues, turbulència, tèrmiques, ones de muntanya, pluja, tempestes i boira. «Temps real» fa servir les dades actuals d'Open-Meteo.

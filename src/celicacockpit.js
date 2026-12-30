@@ -1,0 +1,25 @@
+import * as THREE from 'three';
+import { surf } from './mustang.js';
+import { rbox } from './finish.js';
+import { plain } from './cockpitparts.js';
+import { lerp } from './dials.js';
+import { DeltaCockpit, S, small } from './deltacockpit.js';
+// Habitacle del Celica de Grup A: tauler embolcallant de línies rodones, comptavoltes gros al centre del
+// quadre amb quatre rellotges a banda i banda, consola girada cap al pilot i volant vermell i negre.
+const PI = Math.PI, INK = '#f2f1ea', LET = '"Avenir Next Condensed", "DIN Condensed", Arial', X = -0.365;
+const F = [t => { t.dial(S.rpm, 0, 9000, 1000, 200, { div: 1000, px: 66, nr: 76 }); t.arc(S.rpm(7100), S.rpm(9000), '#e0281c', 222, 24); t.arc(S.rpm(3800), S.rpm(7100), '#2f9a4a', 222, 8); t.txt('RPM', 90, 40); t.txt('× 1000', 134, 28); }, t => { t.dial(S.kmh, 0, 240, 40, 10, { px: 56, nr: 74 }); t.txt('km/h', 100, 40); }, t => { t.dial(S.bst, -1, 2.5, 0.5, 0.1, { nonum: 1 }); for (const v of [-1, 0, 1, 2]) t.num(S.bst(v), 156, String(v), 62); t.txt('TURBO', 84, 40); t.txt('bar', 126, 30); t.arc(S.bst(1.9), S.bst(2.5), '#e0281c', 222, 22); }, small(S.wat, 40, 130, 30, 10, 'AIGUA', '°C', [110, 130]), small(S.oit, 50, 150, 50, 10, 'OLI', '°C', [135, 150]), small(S.oip, 0, 10, 5, 1, 'OLI', 'bar', [0, 1.5]), small(S.fue, 0, 60, 30, 10, 'BENZINA', 'litres', [0, 8]), t => { for (let i = 0; i < 60; i++) t.tick(i * 6, i % 5 ? 214 : 190, 232, i % 5 ? 4 : 10); t.num(0, 146, '12', 62); t.num(90, 150, '3', 62); t.num(180, 150, '6', 62); t.num(270, 150, '9', 62); }];
+export class CelicaCockpit extends DeltaCockpit {
+  constructor(root) { super(root, { faces: F, ink: INK, plate: ['RAL·LI · 3', 'A. FERRÉ  A+   L. MAS  0+'], num: '3', suit: 0xe6e4dc, navy: 0xb8171c, helm: 0xb8171c, spokes: [PI - 0.16, 0.16, -PI / 2 - 0.42, -PI / 2 + 0.42], col: { seat: 0x8e1218, belt: 0x18191d, cage: 0xdedcd4, yel: 0xc4161c, suede: 0x141416 } }); }
+  quadre({ P, K, M, mt, I, led }) {
+    const { add, label } = K; add(rbox(0.396, 0.146, 0.004), M.alu, 0, 0, -0.0015, P); I(0, 0, 0.002, 0.0620, 'rpm', { len: 0.86 }); I(1, -0.112, 0.022, 0.0410, 'kmh', { len: 0.84 }); I(2, 0.112, 0.022, 0.0410, 'bst', { len: 0.84 }); I(3, 0.172, 0.046, 0.0205, 'wat'); I(5, 0.172, -0.006, 0.0205, 'oip'); I(6, -0.172, 0.046, 0.0205, 'fue'); for (const a of [-1, 1]) for (const b of [-1, 1]) K.screw(a * 0.191, b * 0.066, 0.001, P, 0.0036); void mt;
+    this.shift = Array.from({ length: 7 }, (_, i) => led(-0.042 + i * 0.014, 0.0705, i < 2 ? '#30ff50' : i < 5 ? '#ffb020' : '#ff2414', 0.0048)); this.lo = led(-0.150, -0.046, '#ff2414'); this.lh = led(-0.126, -0.046, '#ff2414'); this.lb = led(-0.102, -0.046, '#3a78ff'); this.lf = led(-0.078, -0.046, '#ffb020'); for (const [x, n] of [[-0.150, 'OLI'], [-0.126, 'FRE'], [-0.102, 'LLUM'], [-0.078, 'BENZ']]) label(n, 0.018, 0.0062, x, -0.058, 0.0012, P, plain); label('CELICA', 0.05, 0.0105, 0.128, -0.052, 0.0012, P, { bg: '#c4161c', fg: '#fff', line: false, font: LET });
+  }
+  dash({ add, box, cyl, pipe, label }, M) {
+    // onada contínua: alta davant del pilot, buidada davant del copilot
+    const pr = [[-0.82, 0.862], [-0.70, 0.890], [-0.54, 0.908], [-0.40, 0.916], [-0.310, 0.908], [-0.262, 0.878], [-0.242, 0.832], [-0.258, 0.780], [-0.30, 0.735], [-0.38, 0.700], [-0.50, 0.665]]; add(surf(56, 44, (u, v) => { const x = lerp(-0.735, 0.735, u), k = v * (pr.length - 1), i = Math.min(pr.length - 2, k | 0), f = k - i, e = f * f * (3 - 2 * f), y = lerp(pr[i][1], pr[i + 1][1], f), z = lerp(pr[i][0], pr[i + 1][0], e), w = (Math.abs(x) / 0.735) ** 3.4, h = Math.max(0, (y - 0.70) / 0.21), p = Math.exp(-(((x - 0.37) / 0.24) ** 4)); return [x, y - 0.026 * w * h - 0.016 * p * h * (z > -0.45 ? 1 : 0.4), z - 0.036 * w - 0.018 * p * (v > 0.4 && v < 0.75 ? 1 : 0)]; }), M.flock);
+    add(surf(40, 10, (u, v) => { const a = u * PI, c = Math.cos(a), s = Math.sin(a), k = Math.sign(c) * Math.abs(c) ** 0.7; return [X + k * (0.226 + 0.03 * v), 0.893 + s ** 0.7 * 0.088 * (1 - v * 0.55), lerp(-0.186, -0.54, v)]; }), M.flock); for (const s of [-1, 1]) box(0.013, 0.12, 0.13, M.flock, X + s * 0.216, 0.866, -0.262);
+    for (const [x, y] of [[-0.655, 0.846], [0.655, 0.832], [0.165, 0.930]]) { const z = x === 0.165 ? -0.330 : -0.270; add(rbox(0.110, 0.050, 0.02), M.knob, x, y, z - 0.004); add(rbox(0.098, 0.040, 0.004), M.gap, x, y, z + 0.007); for (let i = 0; i < 4; i++) box(0.096, 0.0026, 0.012, M.knob, x, y - 0.0145 + i * 0.0097, z + 0.007, undefined, 0.4); }
+    add(rbox(0.12, 0.05, 0.09), M.flock, 0.165, 0.925, -0.385); add(rbox(0.40, 0.115, 0.008), M.black, 0.425, 0.846, -0.262, undefined, -0.10); for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(0.004, 0.004, M.steel, 0.425 + a * 0.188, 0.846 + b * 0.048, -0.257 - b * 0.005, undefined, PI / 2);
+    label('TALLACORRENTS', 0.058, 0.010, 0.175, 0.775, -0.2505, undefined, { bg: '#1c50b8', fg: '#fff', line: false }); cyl(0.013, 0.02, M.red, 0.175, 0.802, -0.240, undefined, PI / 2); label('EXTINTOR', 0.045, 0.010, 0.245, 0.775, -0.2505, undefined, { bg: '#c4161c', fg: '#fff', line: false }); pipe([[0.235, 0.80, -0.240], [0.245, 0.812, -0.226], [0.255, 0.80, -0.240]], 0.003, M.red);
+  }
+}

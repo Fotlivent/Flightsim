@@ -1,4 +1,4 @@
-// Prepara el tram de ral·li de Riudecanyes a data/rally. Es pot interrompre i reprendre.
+// Prepara un tram de ral·li a data/rally: node tools/fetch-rally.mjs [riudecanyes|mussara]. Es pot interrompre i reprendre.
 //   carreteres, edificis i murs: OpenStreetMap (ODbL)
 //   relleu de 2 m i ortofoto de 25 cm: © Instituto Geográfico Nacional (CC BY 4.0)
 import fs from 'node:fs/promises';
@@ -7,8 +7,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toWorld, toLonLat, lonTile, latTile } from '../src/geo.js';
 
-const DATA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data'), DIR = path.join(DATA, 'rally'), UA = { 'User-Agent': 'flightsim-tools/1.0' };
-const BOX = [41.09, 0.86, 41.20, 1.01], LENGTH = 16350, STEP = 2, CELL = 512, G = 257;
+// ref: carreteres que segueix el tram; via: punts de pas; w: mitja amplada de la calçada segons la carretera
+const STAGES = {
+  riudecanyes: { dir: '', name: 'Riudecanyes', from: 'Coll de la Teixeta', box: [41.09, 0.86, 41.20, 1.01], len: 16350, ref: /N-420a|T-313/, via: [[41.1705, 0.9365], [41.1318, 0.9643]], w: r => /420/.test(r) ? 3.45 : 3.0 },
+  mussara: { dir: 'mussara', name: 'La Mussara', from: "l'Aleixar", box: [41.19, 1.00, 41.29, 1.12], len: 30000, ref: /T-704/, via: [[41.2040, 1.0432], [41.2394, 1.0499], [41.2572, 1.0225]], w: () => 2.95 },
+};
+const id = process.argv.slice(2).find(a => STAGES[a]) || 'riudecanyes', SG = STAGES[id];
+const DATA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data'), DIR = path.join(DATA, 'rally', SG.dir), UA = { 'User-Agent': 'flightsim-tools/1.0' };
+const BOX = SG.box, LENGTH = SG.len, STEP = 2, CELL = 512, G = 257;
 const hyp = Math.hypot, cl = (v, a, b) => Math.min(b, Math.max(a, v));
 await fs.mkdir(path.join(DIR, 'h'), { recursive: true });
 async function get(url, opt = {}) {
@@ -24,19 +30,19 @@ if (!existsSync(osmF)) {
 }
 const osm = JSON.parse(await fs.readFile(osmF)).elements, ways = osm.filter(e => e.type === 'way'), XY = p => toWorld(p.lon, p.lat);
 const RE = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(_link)?$/, roads = ways.filter(e => RE.test(e.tags?.highway || '') && e.tags.tunnel !== 'yes');
-// camí més curt entre dos punts seguint l'antiga N-420 i la T-313, amb el sentit de les rotondes
+// camí més curt entre els punts de pas seguint les carreteres del tram, amb el sentit de les rotondes
 const P = new Map(), adj = new Map(), link = (a, b, w, e) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, w, e]); };
 for (const e of roads) {
-  const pref = /N-420a|T-313/.test(e.tags.ref || '') ? 1 : e.tags.junction ? 1.2 : /_link/.test(e.tags.highway) ? 1.5 : 6, one = e.tags.oneway === 'yes' || e.tags.junction === 'roundabout';
+  const pref = SG.ref.test(e.tags.ref || '') ? 1 : e.tags.junction ? 1.2 : /_link/.test(e.tags.highway) ? 1.5 : 6, one = e.tags.oneway === 'yes' || e.tags.junction === 'roundabout';
   e.nodes.forEach((n, i) => { P.set(n, XY(e.geometry[i])); if (!i) return; const a = e.nodes[i - 1], d = hyp(P.get(n)[0] - P.get(a)[0], P.get(n)[1] - P.get(a)[1]) * pref; link(a, n, d, e); if (!one) link(n, a, d, e); });
 }
-const nearest = (lat, lon) => { const [x, z] = toWorld(lon, lat); let b, d = 1e9; for (const e of roads) if (/N-420a|T-313/.test(e.tags.ref || '')) for (const n of e.nodes) { const p = P.get(n), q = hyp(p[0] - x, p[1] - z); if (q < d) { d = q; b = n; } } return b; };
+const nearest = (lat, lon) => { const [x, z] = toWorld(lon, lat); let b, d = 1e9; for (const e of roads) if (SG.ref.test(e.tags.ref || '')) for (const n of e.nodes) { const p = P.get(n), q = hyp(p[0] - x, p[1] - z); if (q < d) { d = q; b = n; } } return b; };
 function shortest(a, b) {
   const D = new Map([[a, 0]]), prev = new Map(), open = new Set([a]);
   while (open.size) { let u, m = 1e18; for (const n of open) if (D.get(n) < m) { m = D.get(n); u = n; } open.delete(u); if (u === b) break; for (const [v, w, e] of adj.get(u) || []) if (m + w < (D.get(v) ?? 1e18)) { D.set(v, m + w); prev.set(v, [u, e]); open.add(v); } }
   const out = []; for (let n = b; n !== a;) { const [u, e] = prev.get(n); out.unshift([n, e]); n = u; } out.unshift([a, out[0][1]]); return out;
 }
-const chain = shortest(nearest(41.1705, 0.9365), nearest(41.1318, 0.9643));
+const stops = SG.via.map(p => nearest(...p)), chain = stops.slice(1).flatMap((b, i) => shortest(stops[i], b).slice(i ? 1 : 0));
 // eix a 2 m, suavitzat: OSM dibuixa els revolts amb segments rectes
 function resample(pts, step) { const o = []; let s = 0, i = 0, L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + hyp(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); const T = L.at(-1), n = Math.max(2, Math.round(T / step)); for (let k = 0; k <= n; k++) { s = T * k / n; while (i < L.length - 2 && L[i + 1] < s) i++; const t = (s - L[i]) / Math.max(1e-6, L[i + 1] - L[i]); o.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, i]); } return o; }
 function gauss(a, sig, loop) { const n = a.length, r = Math.ceil(sig * 3), w = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-0.5 * ((i - r) / sig) ** 2)); return a.map((_, i) => { let s = 0, t = 0; const R = loop ? r : Math.min(r, i, n - 1 - i); for (let k = -R; k <= R; k++) { s += a[loop ? (i + k + n) % n : i + k] * w[k + r]; t += w[k + r]; } return s / t; }); }
@@ -47,7 +53,7 @@ console.log(`Tram: ${(full / 1000).toFixed(2)} km disponibles, ${((main.length -
 
 // amplada: la carretera vella de l'N-420 és més ampla que la T-313
 const refAt = (x, z) => { let b = '', d = 25; for (const [n, e] of chain) { const p = P.get(n), q = hyp(p[0] - x, p[1] - z); if (q < d) { d = q; b = e.tags.junction ? 'R' : e.tags.ref || 'L'; } } return b; };
-const hw = []; { let last = 3.4; for (const [x, z] of main) { const r = refAt(x, z); if (r) last = r === 'R' ? 3.9 : /420/.test(r) ? 3.45 : r === 'L' ? 3.3 : 3.0; hw.push(last); } }
+const hw = []; { let last = 3.4; for (const [x, z] of main) { const r = refAt(x, z); if (r) last = r === 'R' ? 3.9 : r === 'L' ? 3.3 : SG.w(r); hw.push(last); } }
 
 // ---------- relleu ----------
 const grid = new Map(), K = (i, j) => `${i}_${j}`, cells = new Set(), CH = new Map(); // cel·les a menys de 420 m de l'eix
@@ -98,7 +104,7 @@ const builds = [], walls = []; for (const e of ways) {
   if (e.tags?.barrier && /wall|fence|guard/.test(e.tags.barrier)) { const p = poly(e, 200); if (p) walls.push({ k: e.tags.barrier, p: p.map(q => [...q, +(hAt(...q) ?? 0).toFixed(2)]) }); }
 }
 const towers = osm.filter(e => e.type === 'node' && e.tags?.power === 'tower').map(XY).filter(p => distR(...p) < 420).map(p => [+p[0].toFixed(1), +p[1].toFixed(1), +(hAt(...p) ?? 0).toFixed(1)]);
-const stage = { name: 'Riudecanyes', from: 'Coll de la Teixeta', len: (main.length - 1) * STEP, step: STEP, cells: [...cells], x: main.map(p => +p[0].toFixed(2)), z: main.map(p => +p[1].toFixed(2)), y: Y.map(v => +v.toFixed(3)), hw: hw.map(v => +v.toFixed(2)), extra, builds, walls, towers };
+const stage = { id, name: SG.name, from: SG.from, len: (main.length - 1) * STEP, step: STEP, cells: [...cells], x: main.map(p => +p[0].toFixed(2)), z: main.map(p => +p[1].toFixed(2)), y: Y.map(v => +v.toFixed(3)), hw: hw.map(v => +v.toFixed(2)), extra, builds, walls, towers };
 await fs.writeFile(path.join(DIR, 'stage.json'), JSON.stringify(stage));
 console.log(`Altitud ${Math.min(...Y).toFixed(0)}–${Math.max(...Y).toFixed(0)} m · ${extra.length} vials · ${builds.length} edificis · ${walls.length} murs · ${towers.length} torres`);
 

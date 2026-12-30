@@ -2,7 +2,8 @@
 // d'aigua i posicions d'arbres i edificis deduïdes de la mateixa ortofoto.
 import { toWorld, tileLon, tileLat } from './geo.js';
 import { flatten, airportsNear, PLACES } from './airports.js';
-import { RallyGeo } from './rallygeo.js';
+import { RallyGeo, joined } from './rallygeo.js';
+import { STAGES } from './stages.js';
 const N = 64, W = N + 1, TEX = 512;
 let has = null, rallyP = null;
 const dem = new Map(), DEM_MAX = 48;
@@ -64,7 +65,7 @@ async function build({ z, x, y }) {
   const [e0x, e0z] = toWorld(tileLon(x, z), tileLat(y, z)), rad = Math.hypot(e0x - ccx, e0z - ccz);
   const aps = airportsNear(ccx, ccz, rad);
   // tram de ral·li: relleu de 2 m a la vora de la carretera i terreny tallat per la calçada
-  const rg = z >= 12 && rallyP ? await rallyP : null, inR = rg && rg.near(ccx, ccz, rad + 430) ? rg : null, sp = rad * 1.414 / N, fo = [0, 0];
+  const inR = z >= 12 && rallyP ? joined((await rallyP).filter(g => g?.near(ccx, ccz, rad + 430))) : null, sp = rad * 1.414 / N, fo = [0, 0];
   if (inR) { const ks = new Set(), q = Math.min(rad, 4000); for (let a = -q; a <= q + 255; a += 256) for (let b = -q; b <= q + 255; b += 256) ks.add(inR.cellKey(ccx + Math.min(a, q), ccz + Math.min(b, q))); await Promise.all([...ks].map(k => inR.load(k))); }
   const M = W + 2, P = new Float32Array(M * M * 3), raw = new Float32Array(M * M);
   for (let j = 0; j < M; j++) {
@@ -166,7 +167,7 @@ async function build({ z, x, y }) {
 let chain = Promise.resolve();
 self.onmessage = e => {
   const m = e.data;
-  if (m.manifest) { has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); if (has.rally?.size) rallyP = fetch('/rally/stage.json').then(r => r.json()).then(s => new RallyGeo(s)).catch(() => null); return; }
+  if (m.manifest) { has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); if (has.rally?.size) rallyP = Promise.all([...has.rally].map(k => fetch(`/rally/${STAGES[k].dir}stage.json`).then(r => r.json()).then(s => new RallyGeo(s, STAGES[k].dir)).catch(() => null))); return; }
   chain = chain.then(async () => {
     let r; try { r = await build(m); } catch (err) { r = { error: String(err) }; }
     r.key = m.key;

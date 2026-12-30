@@ -1,0 +1,5 @@
+// Trams de ral·li: noms, sortides, parcials, rètols i punts de públic de cadascun.
+export const STAGES = {
+  riudecanyes: { dir: '', name: 'Riudecanyes', de: 'de Riudecanyes', sub: 'Tram de Riudecanyes, Baix Camp', km: '16,15 km', starts: { full: ['Tram sencer, 16,15 km', 0], teix: ['Des del coll de la Teixeta', 4.05], due: ['Des de Duesaigües', 10.7] }, splits: [['Coll de la Teixeta', 4.2], ['Duesaigües', 11]], signs: [['Coll de la Teixeta', 4.05], ['Duesaigües', 10.75], ['Riudecanyes', 16.2]], ads: [['RIUDE-', 'CANYES'], ['COLL', 'TEIXETA']], fans: [[2090, 60], [5420, 40], [5520, 30]] },
+  mussara: { dir: 'mussara/', name: 'La Mussara', de: 'de la Mussara', sub: 'Tram de la Mussara, l’Aleixar i Vilaplana', km: '16,8 km', starts: { full: ['Tram sencer, 16,8 km', 0], vila: ['Des de Vilaplana, comença la pujada', 3.3], ant: ['Des de les antenes, dalt de tot', 12.2] }, splits: [['Vilaplana', 2.9], ['Pla de les Casetes', 10.5], ['Antenes de la Mussara', 12.4]], signs: [['Vilaplana', 2.4], ['Tomb de la Ferradura', 4.55], ['La Mussara', 16.2]], ads: [['VILA-', 'PLANA'], ['LA', 'MUSSARA']], fans: [[1450, 50], [2350, 70], [6250, 40]] },
+};

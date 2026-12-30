@@ -1,9 +1,11 @@
 // Geometria del tram de ral·li, compartida pel generador de rajoles i per la física: relleu de
 // 2 m, eix de la carretera i vials veïns, i com la calçada talla el terreny.
 const CELL = 512, G = 257, Q = 48, cl = (v, a, b) => Math.min(b, Math.max(a, v)), sm = t => (t = cl(t, 0, 1), t * t * (3 - 2 * t));
+// diversos trams vistos com un de sol, per a les rajoles que en toquen més d'un
+export const joined = L => L.length < 2 ? L[0] || null : { cellKey: (x, z) => L[0].cellKey(x, z), load: k => Promise.all(L.map(g => g.load(k))), fine: (x, z, o) => { for (const g of L) { const f = g.fine(x, z, o); if (f) return f; } return null; }, carve: (x, z, h, sp) => { for (const g of L) h = g.carve(x, z, h, sp); return h; }, around: (x, z, R, f) => { for (const g of L) g.around(x, z, R, f); }, width: (r, k) => L[0].width(r, k) };
 export class RallyGeo {
-  constructor(s) {
-    this.s = s; this.cells = new Set(s.cells); this.h = new Map(); this.hash = new Map(); const n = s.x.length;
+  constructor(s, dir = '') {
+    this.dir = dir; this.s = s; this.cells = new Set(s.cells); this.h = new Map(); this.hash = new Map(); const n = s.x.length;
     // via 0 = tram; la resta, carrers i rotondes que hi toquen
     this.roads = [{ x: s.x, z: s.z, y: s.y, hw: s.hw, main: true }, ...s.extra.map(e => ({ ...e, w: e.hw }))]; let r = [1e9, 1e9, -1e9, -1e9];
     this.roads.forEach((R, k) => { for (let i = 0; i < R.x.length - 1; i++) { const X = R.x[i], Z = R.z[i], key = (Math.floor(X / Q) + 4096) * 8192 + Math.floor(Z / Q) + 4096; let l = this.hash.get(key); if (!l) this.hash.set(key, l = []); l.push(k, i); r = [Math.min(r[0], X), Math.min(r[1], Z), Math.max(r[2], X), Math.max(r[3], Z)]; } });
@@ -13,7 +15,7 @@ export class RallyGeo {
   }
   near(x, z, m = 0) { const b = this.box; return x > b[0] - m && x < b[2] + m && z > b[1] - m && z < b[3] + m; }
   cellKey(x, z) { return `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`; }
-  async load(key) { if (this.h.has(key) || !this.cells.has(key)) return; this.h.set(key, null); const r = await fetch(`/rally/h/${key}.bin`); if (!r.ok) return; const b = await r.arrayBuffer(); this.h.set(key, { h: new Uint16Array(b, 0, G * G), w: new Uint8Array(b, G * G * 2) }); }
+  async load(key) { if (this.h.has(key) || !this.cells.has(key)) return; this.h.set(key, null); const r = await fetch(`/rally/${this.dir}h/${key}.bin`); if (!r.ok) return; const b = await r.arrayBuffer(); this.h.set(key, { h: new Uint16Array(b, 0, G * G), w: new Uint8Array(b, G * G * 2) }); }
   // relleu fi [alçada, pes 0–1]; null si no n'hi ha
   fine(x, z, o) {
     const H = this.h.get(this.cellKey(x, z)); if (!H) return null; const a = (x / CELL - Math.floor(x / CELL)) * 256, b = (z / CELL - Math.floor(z / CELL)) * 256, i = a | 0, j = b | 0, f = a - i, g = b - j, k = j * G + i, l = A => (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + G] * (1 - f) + A[k + G + 1] * f) * g; o[0] = l(H.h) / 50; o[1] = l(H.w) / 255; return o;

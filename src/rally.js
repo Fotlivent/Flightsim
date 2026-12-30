@@ -3,8 +3,6 @@ import { U, COMMON, ghash } from './glsl.js';
 // Direcció del ral·li: sortida, cronòmetre, parcials, copilot, contactes amb l'entorn i rastre del cotxe.
 const cl = (v, a, b) => Math.min(b, Math.max(a, v)), hyp = Math.hypot, $ = id => document.getElementById(id), f1 = (v, d = 1) => v.toLocaleString('ca-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const clock = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
-export const STARTS = { full: ['Tram sencer, 16,15 km', 0], teix: ['Des del coll de la Teixeta', 4.05], due: ['Des de Duesaigües', 10.7] };
-const SPLITS = [['Coll de la Teixeta', 4.2], ['Duesaigües', 11]];
 // ---------- pols, fum i marques ----------
 class Trail {
   constructor(world) {
@@ -26,19 +24,20 @@ class Trail {
 const arrow = n => { if (!n.g) return `<svg viewBox="0 0 64 64"><g transform="${n.k < 0 ? '' : 'translate(64 0) scale(-1 1)'}"><path d="M47 60V27a14 14 0 0 0-28 0V38" fill="none" stroke="currentColor" stroke-width="7"/><path d="M19 55L7 37H31z" fill="currentColor"/></g></svg>`; const a = [150, 112, 92, 70, 50, 32][n.g] * n.k * Math.PI / 180, x0 = 32 - n.k * (n.g < 2 ? 9 : 5), x1 = x0, y1 = 30, L = 19, x2 = x1 + Math.sin(a) * L, y2 = y1 - Math.cos(a) * L, t = (d, r) => `${(x2 + Math.sin(a + d) * r).toFixed(1)},${(y2 - Math.cos(a + d) * r).toFixed(1)}`; return `<svg viewBox="0 0 64 64"><path d="M${x0} 60V42Q${x1} ${y1} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="7"/><path d="M${t(0, 13)} ${t(2.2, 10)} ${t(-2.2, 10)}z" fill="currentColor"/></svg>`; };
 export class Rally {
   constructor(stage, world, ac, ui, snd) {
-    Object.assign(this, { stage, ac, ui, snd, voice: true, path: stage.s }); this.trail = new Trail(world); this.S1 = {}; this.S2 = {}; this.n3 = [0, 1, 0]; const rg = stage.rg, s = this;
-    this.solid = []; for (const b of stage.s.builds) for (let i = 0; i < b.p.length; i++) { const a = b.p[i], c = b.p[(i + 1) % b.p.length], n = Math.ceil(hyp(c[0] - a[0], c[1] - a[1]) / 0.8); for (let j = 0; j < n; j++) this.solid.push([a[0] + (c[0] - a[0]) * j / n, b.y, a[1] + (c[1] - a[1]) * j / n, 0.45]); }
-    const su = this.su = (x, z, o) => { rg.surface(x, z, 0, o); if (!o.road) o.y = stage.h(x, z); return o; };
+    Object.assign(this, { ac, ui, snd, voice: true }); this.trail = new Trail(world); this.S1 = {}; this.S2 = {}; this.n3 = [0, 1, 0]; const s = this; this.use(stage);
+    const su = this.su = (x, z, o) => { s.stage.rg.surface(x, z, 0, o); if (!o.road) o.y = s.stage.h(x, z); return o; };
     this.env = {
       wet: 0, wind: [0, 0, 0], surface: su, obstacles: () => s.obs || [],
       normal: (x, z, y, n) => { const e = 0.35, a = su(x + e, z, s.S1).y - su(x - e, z, s.S2).y, b = su(x, z + e, s.S1).y - su(x, z - e, s.S2).y, l = hyp(a, 2 * e, b); n[0] = -a / l; n[1] = 2 * e / l; n[2] = -b / l; return n; },
-      barrier: (p, o) => { if (!(o.i >= 0)) return null; const k = o.i | 0, q = o.s > 0 ? 1 : 0, w = stage.bar[q][k]; if (!w) return null; const d = Math.abs(o.s) - w; if (d <= 0 || d > 0.75 || p[1] > stage.s.y[k] + 0.95) return null; const c = stage.at(k), g = o.s > 0 ? 1 : -1; return { n: [c.dz * g, 0, -c.dx * g], d, mu: stage.kind(k) ? 0.5 : 0.28 }; },
+      barrier: (p, o) => { const stage = s.stage; if (!(o.i >= 0)) return null; const k = o.i | 0, q = o.s > 0 ? 1 : 0, w = stage.bar[q][k]; if (!w) return null; const d = Math.abs(o.s) - w; if (d <= 0 || d > 0.75 || p[1] > stage.s.y[k] + 0.95) return null; const c = stage.at(k), g = o.s > 0 ? 1 : -1; return { n: [c.dz * g, 0, -c.dx * g], d, mu: stage.kind(k) ? 0.5 : 0.28 }; },
     };
   }
-  get key0() { return this.ac.type === 'delta' ? 'rally.riudecanyes' : `rally.riudecanyes.${this.ac.type}`; } // millor temps de cada cotxe
+  // canvia de tram: camí, parets de les cases i notes
+  use(stage) { this.stage = stage; this.path = stage.s; this.key = null; this.solid = []; for (const b of stage.s.builds) for (let i = 0; i < b.p.length; i++) { const a = b.p[i], c = b.p[(i + 1) % b.p.length], n = Math.ceil(hyp(c[0] - a[0], c[1] - a[1]) / 0.8); for (let j = 0; j < n; j++) this.solid.push([a[0] + (c[0] - a[0]) * j / n, b.y, a[1] + (c[1] - a[1]) * j / n, 0.45]); } }
+  get key0() { const id = this.stage.info.dir ? 'mussara' : 'riudecanyes'; return this.ac.type === 'delta' && id === 'riudecanyes' ? 'rally.riudecanyes' : `rally.${id}.${this.ac.type}`; } // millor temps de cada cotxe
   best() { try { return JSON.parse(localStorage.getItem(this.key0) || 'null'); } catch { return null; } }
   begin(key) {
-    const st = this.stage, km = STARTS[key]?.[1] || 0; this.full = !km; const i = this.i = km ? Math.round(km * 500) : st.start - 3; this.i0 = km ? i + 3 : st.start; this.put(i); Object.assign(this, { t: 0, km: 0, count: 5.99, run: false, done: false, pen: 0, sp: [], ni: st.pace.findIndex(n => n.i > i + 4), said: -1, old: this.best(), beep: 6, off: 0, rev: 0 }); this.ac.dist = 0; this.ac.damage = 0; this.ac.eng.health = 1; this.trail.clear(); this.stage.boost = true; speechSynthesis?.cancel(); this.say('Riudecanyes. Preparats.');
+    const st = this.stage, km = st.info.starts[key]?.[1] || 0; this.full = !km; const i = this.i = km ? Math.round(km * 500) : st.start - 3; this.i0 = km ? i + 3 : st.start; this.put(i); Object.assign(this, { t: 0, km: 0, count: 5.99, run: false, done: false, pen: 0, sp: [], ni: st.pace.findIndex(n => n.i > i + 4), said: -1, old: this.best(), beep: 6, off: 0, rev: 0 }); this.ac.dist = 0; this.ac.damage = 0; this.ac.eng.health = 1; this.trail.clear(); this.stage.boost = true; speechSynthesis?.cancel(); this.say(`${st.info.name}. Preparats.`);
   }
   put(i) { const p = this.stage.at(i, 0), a = this.stage.at(i - 1), b = this.stage.at(i + 1); this.ac.place(p.x, p.y, p.z, p.hdg, Math.asin(cl((b.y - a.y) / hyp(b.x - a.x, b.y - a.y, b.z - a.z), -0.3, 0.3))); }
   reset() { if (!this.run || this.done) return; this.put(Math.round(this.i)); this.pen += 10; this.t += 10; this.stage.boost = true; this.ui.msg('A la carretera un altre cop: +10 s', 2.5); }
@@ -53,7 +52,7 @@ export class Rally {
     this.controls(dt, input); const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n; for (let k = 0; k < n; k++) ac.step(h, this.env);
     // posició sobre el tram
     const o = this.su(ac.pos[0], ac.pos[2], this.S1); if (o.i >= 0 && Math.abs(o.i - this.i) < 60) { this.i = o.i; this.off = Math.max(0, Math.abs(o.s) - o.w); } else this.off = 20; this.km = Math.max(0, (this.i - this.i0) * 2 / 1000); if (this.run && !this.done) this.t += dt;
-    if (this.run && !this.done) { SPLITS.forEach(([name, km], j) => { if (this.full && !this.sp[j] && this.i * 2 / 1000 >= km) { this.sp[j] = this.t; const d = this.old?.sp?.[j] ? this.t - this.old.sp[j] : null; this.ui.msg(`${name}  ${clock(this.t)}${d === null ? '' : `  (${d >= 0 ? '+' : '−'}${f1(Math.abs(d))} s)`}`, 4); } }); if (this.i >= st.finish) this.end(); }
+    if (this.run && !this.done) { st.info.splits.forEach(([name, km], j) => { if (this.full && !this.sp[j] && this.i * 2 / 1000 >= km) { this.sp[j] = this.t; const d = this.old?.sp?.[j] ? this.t - this.old.sp[j] : null; this.ui.msg(`${name}  ${clock(this.t)}${d === null ? '' : `  (${d >= 0 ? '+' : '−'}${f1(Math.abs(d))} s)`}`, 4); } }); if (this.i >= st.finish) this.end(); }
     this.pace(); this.wheels(dt); if (ac.flip > 2 && !this.warn) { this.warn = 4; this.ui.msg(`Has bolcat. ${input.pad ? 'Creueta ↓' : 'R'} et torna a la carretera (+10 s)`, 4); } this.warn = Math.max(0, (this.warn || 0) - dt); if (ac.hit > 6) this.ui.msg(ac.damage > 0.5 ? 'Cop fort: el motor perd força' : 'Cop!', 1.4); ac.hit = 0;
     const head = ac.fwd[0] * st.at(this.i).dx + ac.fwd[2] * st.at(this.i).dz; if (this.run && !this.done && head < -0.5 && ac.speed > 6 && !this.warn) { this.warn = 3; this.ui.msg('Vas en sentit contrari', 2); }
   }

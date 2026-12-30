@@ -131,6 +131,8 @@ export class Terrain {
     this.tiles.set(t.key, t); return t;
   }
   request(t, prio) { if (t.state === 0) { t.state = 1; this.queue.set(t.key, t); } t.prio = prio; }
+  // arbres dels trams de ral·li: es guarden perquè un tram creat més tard també els trobi
+  veg(k, a) { const m = this.vegs ||= new Map(); if (a) m.set(k, a); else m.delete(k); for (const f of this.onVeg || []) f(k, a); }
   update(cam, frustum, dt, rear) {
     this.frame++; this.center = cam; const vis = this.shown = []; this.cam = cam; this.rear = rear; this.back = []; this.leaf = [];
     this.want = 0;
@@ -177,7 +179,7 @@ export class Terrain {
     for (const k of ['position', 'nrm']) g.attributes[k].onUpload(function () { this.array = null; });
     const tex = new THREE.Texture(r.bitmap); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = this.aniso; tex.needsUpdate = true; tex.onUpdate = () => { r.bitmap.close(); tex.onUpdate = null; };
     const p = t.parent, par = p?.tex, m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...U, uCity: { value: this.cities }, uMap: { value: tex }, uPar: { value: par || this.white }, uPT: { value: new THREE.Vector4((t.x & 1) / 2, (t.y & 1) / 2, 0.5, 0) }, uMix: { value: par && !this.booting ? 0 : 1 }, uFine: { value: t.z >= 13 ? 1 : 0 } } });
-    if (r.veg) this.onVeg?.(t.key, r.veg); t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
+    if (r.veg) this.veg(t.key, r.veg); t.mix = m.uniforms.uMix.value; t.tex = tex; t.heights = r.heights; t.lo = r.lo; t.hi = r.hi; t.state = 3; if (r.leaf) t.noSplit = true;
     const mesh = t.mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.renderer.initTexture(tex);
     if (r.city) { t.hi += 90; t.top = r.city.top; this.onTile?.(); t.extra = [cityMesh(t, r.city, tex, new THREE.Vector4(...r.city.m), 11000)]; mesh.add(t.extra[0]); }
     if (r.trees?.length || r.houses?.length) {
@@ -193,7 +195,7 @@ export class Terrain {
     const old = [...this.tiles.values()].filter(t => t.z > 7 && t.used < this.frame - 90 && !t.kids).sort((a, b) => a.used - b.used);
     for (const t of old) {
       if (live < 300) break; const p = t.parent; if (!p?.kids || p.kids.some(k => k.used >= this.frame - 90 || k.kids || k.state === 2)) continue;
-      for (const k of p.kids) { if (k.z === 16) this.onVeg?.(k.key, null); if (k.mesh) { for (const e of k.extra || []) { if (e.lod) for (const l of e.lod) l.dispose(); else e.geometry.dispose(); if (e.city) e.material.dispose(); } k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
+      for (const k of p.kids) { if (k.z === 16) this.veg(k.key, null); if (k.mesh) { for (const e of k.extra || []) { if (e.lod) for (const l of e.lod) l.dispose(); else e.geometry.dispose(); if (e.city) e.material.dispose(); } k.mesh.geometry.dispose(); k.mesh.material.dispose(); k.tex.dispose(); this.group.remove(k.mesh); live--; } this.queue.delete(k.key); this.tiles.delete(k.key); } p.kids = null;
     }
   }
   // Altura exacta de la malla més detallada carregada en un punt.
