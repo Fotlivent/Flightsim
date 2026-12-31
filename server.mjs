@@ -3,11 +3,13 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { exec } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { manifest } from './tools/manifest.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PORT = Number(process.env.PORT) || 5151;
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
-const PUBLIC = ['src/', 'node_modules/three/', 'index.html'];
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const PUBLIC = ['src/', 'node_modules/three/', 'index.html', 'app/', 'sw.js'];
 const pnoa = (z, x, y) => `https://www.ign.es/wmts/pnoa-ma?layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix=${z}&TileCol=${x}&TileRow=${y}`;
 const inflight = new Map();
 
@@ -28,23 +30,22 @@ function streamTile(z, x, y, file) {
   inflight.set(key, p);
   return p;
 }
-async function manifest() {
-  const out = {};
-  for (const [k, z] of [['dem', 11], ['dem', 12], ['img', 12], ['img', 13], ['bld', 13], ['bld', 14], ['bld', 15], ['bld', 16]]) {
-    const list = [];
-    const dir = path.join(ROOT, 'data', k, String(z));
-    for (const x of await fs.readdir(dir).catch(() => [])) for (const f of await fs.readdir(path.join(dir, x))) if (/^\d+\.(png|jpg|bin)$/.test(f)) list.push(`${x}/${parseInt(f)}`);
-    out[k + z] = list;
-  }
-  out.rally = []; for (const [k, d] of [['riudecanyes', ''], ['mussara', 'mussara']]) if (await fs.stat(path.join(ROOT, 'data/rally', d, 'stage.json')).catch(() => null)) out.rally.push(k);
-  return JSON.stringify(out);
+// Fitxers del programa que l'iPad desa per funcionar sense connexió; la versió canvia si en canvia algun.
+const SHELL = ['index.html', 'app/manifest.webmanifest', 'app/icon-180.png', 'app/icon-512.png', 'node_modules/three/build/three.module.js', 'node_modules/three/build/three.core.js', 'node_modules/three/examples/jsm/utils/BufferGeometryUtils.js', 'node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'];
+async function appInfo() {
+  const src = (await fs.readdir(path.join(ROOT, 'src'), { recursive: true })).filter(f => /\.(js|css)$/.test(f)).map(f => `src/${f.split(path.sep).join('/')}`).sort(), files = [...SHELL, ...src], h = createHash('sha256');
+  for (const f of files) h.update(f).update(await fs.readFile(path.join(ROOT, f)));
+  const pack = await fs.readFile(path.join(ROOT, 'data/pack/pack.json'), 'utf8').then(JSON.parse).catch(() => null);
+  return JSON.stringify({ version: h.digest('hex').slice(0, 12), files: files.map(f => '/' + f), pack: pack && { id: pack.id, size: pack.size } });
 }
 const server = http.createServer(async (req, res) => {
   const send = (code, body = '', type = 'text/plain', cache = 'no-cache') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': cache }); res.end(body); };
   try {
     if (req.method !== 'GET') return send(405);
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).slice(1) || 'index.html';
-    if (p === 'tiles/manifest.json') return send(200, await manifest(), MIME['.json']);
+    if (p === 'tiles/manifest.json') return send(200, JSON.stringify(await manifest(ROOT)), MIME['.json']);
+    if (p === 'app.json') return send(200, await appInfo(), MIME['.json'], 'no-store');
+    const k = p.match(/^pack\/(pack\.json|[0-9a-f]{20}\.(?:bin|idx))$/); if (k) return send(200, await fs.readFile(path.join(ROOT, 'data/pack', k[1])), MIME[path.extname(k[1])] || 'application/octet-stream', 'no-store');
     const m = p.match(/^tiles\/(dem|img|bld)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(png|jpg|bin)$/);
     if (m) {
       const [, kind, z, x, y, ext] = m, file = path.join(ROOT, 'data', kind, z, x, `${y}.${ext}`);

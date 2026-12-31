@@ -223,10 +223,11 @@ export class Stage {
   }
   // l'herba es genera per cel·les de 6 m, unes quantes per fotograma, i es recicla en anell
   growGrass(cam, max = 5) {
-    const C = this.GC, S = this.GS, h = S >> 1, ci = Math.floor(cam[0] / C), cj = Math.floor(cam[2] / C), G = this.gm.geometry, A = G.attributes.aP, B = G.attributes.aS; if (!this.go || hyp(cam[0] - this.go[0], cam[2] - this.go[2]) > 1500) { this.go = [...cam]; this.gk.fill(''); }
-    let done = 0; for (let r = 0; r <= h && done < max; r++) for (let i = -r; i <= r && done < max; i++) for (let j = -r; j <= r && done < max; j += Math.abs(i) === r ? 1 : 2 * r || 1) { const a = ci + i, b = cj + j, sl = ((a % S + S) % S) * S + (b % S + S) % S, key = a + '_' + b; if (this.gk[sl] === key) continue; this.gk[sl] = key; done++; const R = rng(Math.imul(a, 7919) ^ Math.imul(b, 104729)); let clear;
+    const C = this.GC, S = this.GS, h = S >> 1, ci = Math.floor(cam[0] / C), cj = Math.floor(cam[2] / C), G = this.gm.geometry, A = G.attributes.aP, B = G.attributes.aS; if (!this.go || hyp(cam[0] - this.go[0], cam[2] - this.go[2]) > 1500) { this.go = [...cam]; this.gk.fill(''); this.gl = null; }
+    if (this.gl === ci * 65536 + cj) return; let done = 0; for (let r = 0; r <= h && done < max; r++) for (let i = -r; i <= r && done < max; i++) for (let j = -r; j <= r && done < max; j += Math.abs(i) === r ? 1 : 2 * r || 1) { const a = ci + i, b = cj + j, sl = ((a % S + S) % S) * S + (b % S + S) % S, key = a * 65536 + b; if (this.gk[sl] === key) continue; this.gk[sl] = key; done++; const R = rng(Math.imul(a, 7919) ^ Math.imul(b, 104729)); let clear;
       for (let k = 0; k < this.GN; k++) { const x = (a + R()) * C, z = (b + R()) * C, q = (sl * this.GN + k) * 4; clear = 99; this.rg.around(x, z, 12, (D, kk, t, s) => { clear = Math.min(clear, Math.abs(s) - this.rg.width(D, kk)); }); const c1 = h2(a, b), sz = clear < 0.55 || R() > 0.45 + 0.5 * c1 ? 0 : clear < 1.2 ? 0.14 + R() * 0.14 : 0.2 + R() * (0.25 + 0.35 * c1); A.array[q] = x - this.go[0]; A.array[q + 1] = sz ? this.h(x, z) - this.go[1] - 0.05 - sz * 0.12 : 0; A.array[q + 2] = z - this.go[2]; A.array[q + 3] = sz; B.array[q] = R() * 6.28; B.array[q + 1] = cl(0.35 + c1 * 0.5 + (R() - 0.5) * 0.5, 0, 1); B.array[q + 2] = R() * 4 | 0; }
       for (const T of [A, B]) { T.addUpdateRange(sl * this.GN * 4, this.GN * 4); T.needsUpdate = true; } }
+    if (!done) this.gl = ci * 65536 + cj; // tot plantat fins que el cotxe canvia de cel·la
   }
   // ---------- notes del copilot ----------
   notes() {

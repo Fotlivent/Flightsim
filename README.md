@@ -37,6 +37,22 @@ Cada tram baixa uns 100 MB o menys a `data/`: el traçat de les carreteres (Open
 
 El traçat, els revolts i els pendents són reals. L'amplada de la calçada, les tanques, els senyals i el públic s'han generat a partir d'aquestes dades, i la sortida i l'arribada són aproximades. La numeració, les matrícules i les tripulacions són inventades.
 
+## A l'iPad, sense connexió
+
+El simulador es pot instal·lar a l'iPad com una app web. Baixa els mapes un sol cop (uns 2,7 GB) i després funciona sense el Mac ni internet. Està pensat per a un iPad amb xip M1 o posterior i una versió recent d'iPadOS.
+
+L'iPad només desa apps web que arriben per una connexió xifrada. Per això es fa servir [Tailscale](https://tailscale.com/download), una xarxa privada entre els teus dispositius. Només cal per descarregar i actualitzar.
+
+1. Instal·la Tailscale al Mac i a l'iPad, i inicia sessió als dos amb el mateix compte.
+2. Al Mac, fes doble clic a `Preparar iPad.command`. Si surt un enllaç, obre'l i accepta activar HTTPS. El nom del Mac a Tailscale quedarà en un registre públic de certificats: si hi surt el teu nom, canvia'l abans.
+3. A l'iPad, obre amb el Safari l'adreça `https://…ts.net` que surt al Mac.
+4. Toca Compartir i «Afegir a la pantalla d'inici». Obre'l des de la icona nova.
+5. Toca «Descarregar-ho tot» i deixa la pantalla encesa fins que acabi. Si es talla, continua on era.
+
+Quan hi hagi canvis, torna a obrir `Preparar iPad.command`: al menú de l'iPad sortirà «Hi ha una versió nova».
+
+Els cotxes es poden conduir amb els dits: volant a l'esquerra i pedals a la dreta. Per als avions cal un comandament. En una zona sense foto fina desada es veu la imatge de satèl·lit, més borrosa. Al menú, «Mostrar els fotogrames» ensenya si va fluid.
+
 ## Comandament (SteelSeries Nimbus+)
 
 | Control | Acció |

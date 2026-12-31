@@ -99,8 +99,8 @@ async function build({ z, x, y }) {
   await Promise.all([0, 1, 2, 3].map(async q => {
     const qx = x * 2 + (q & 1), qy = y * 2 + (q >> 1); let bm = null, sx = 0, sy = 0, sw = 256;
     if (fine) { bm = await loadImg(iz, qx, qy); if (bm) { got++; quadFine[q] = 1; } } else if (local(iz, qx, qy)) bm = await loadImg(iz, qx, qy);
-    for (let u = Math.min(iz - 1, 13); !bm && u >= 5; u--) { // avantpassat més detallat disponible
-      const k = iz - u, ax = qx >> k, ay = qy >> k; if (!local(u, ax, ay)) continue;
+    for (let u = Math.min(iz - 1, offline ? 16 : 13); !bm && u >= 5; u--) { // avantpassat més detallat disponible
+      const k = iz - u, ax = qx >> k, ay = qy >> k; if (u < 14 && !local(u, ax, ay)) continue;
       bm = await loadImg(u, ax, ay); sw = 256 / 2 ** k; sx = (qx - (ax << k)) * sw; sy = (qy - (ay << k)) * sw;
     }
     if (bm) { tx.imageSmoothingQuality = 'high'; tx.drawImage(bm, sx, sy, sw, sw, (q & 1) * half, (q >> 1) * half, half, half); bm.close(); }
@@ -164,10 +164,10 @@ async function build({ z, x, y }) {
   return { veg, pos, nor, heights, lo, hi, cx: ccx, cz: ccz, rad, bitmap, trees, houses, city, leaf: fine && !got };
 }
 // La llenç és compartit: una rajola cada vegada.
-let chain = Promise.resolve();
+let chain = Promise.resolve(), offline = false; // offline: mapes descarregats a l'iPad
 self.onmessage = e => {
   const m = e.data;
-  if (m.manifest) { has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); if (has.rally?.size) rallyP = Promise.all([...has.rally].map(k => fetch(`/rally/${STAGES[k].dir}stage.json`).then(r => r.json()).then(s => new RallyGeo(s, STAGES[k].dir)).catch(() => null))); return; }
+  if (m.manifest) { offline = !!m.manifest.offline; delete m.manifest.offline; has = {}; for (const k in m.manifest) has[k] = new Set(m.manifest[k]); if (has.rally?.size) rallyP = Promise.all([...has.rally].map(k => fetch(`/rally/${STAGES[k].dir}stage.json`).then(r => r.json()).then(s => new RallyGeo(s, STAGES[k].dir)).catch(() => null))); return; }
   chain = chain.then(async () => {
     let r; try { r = await build(m); } catch (err) { r = { error: String(err) }; }
     r.key = m.key;

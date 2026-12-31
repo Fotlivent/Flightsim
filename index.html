@@ -2,7 +2,13 @@
 <html lang="ca">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flightsim">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app/icon-180.png">
 <title>Simulador de vol · Catalunya i Balears</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f6c414'/><path d='M0 6h32v4H0zM0 14h32v4H0zM0 22h32v4H0z' fill='%23c4161c'/></svg>">
 <link rel="stylesheet" href="/src/style.css">
@@ -22,6 +28,7 @@
 <canvas id="map" hidden></canvas>
 <canvas id="ols" width="240" height="220" hidden></canvas>
 <div id="load"><div><b>P-51D</b><span id="loadtxt">Carregant el terreny…</span><i><u id="bar"></u></i></div></div>
+<div id="inst" hidden><div><h2>Simulador a l’iPad</h2><p id="instmsg" role="status"></p><i id="instprog" hidden><u id="instbar"></u></i><button id="instgo" class="primary"></button> <button id="instskip" hidden>Provar-lo sense descarregar</button></div></div>
 <main id="menu" hidden>
   <section class="panel">
     <header><h1 id="title">Mustang</h1><p id="sub">Catalunya i Illes Balears</p></header>
@@ -39,6 +46,7 @@
     </fieldset>
     <div class="go"><button id="fly" class="primary">Volar</button><button id="resume" hidden>Continuar</button></div>
     <p id="padst"></p>
+    <p id="appbar" hidden><button id="fpsb">Mostrar els fotogrames</button> <button id="update" hidden>Hi ha una versió nova</button></p>
   </section>
   <section class="panel help">
     <div id="padhelp"><h2>Nimbus+</h2><dl id="padk"></dl><button id="cal">Calibrar el comandament</button> <button id="calreset" hidden>Esborrar calibratge</button></div>
@@ -47,6 +55,6 @@
   </section>
 </main>
 <div id="wiz" hidden><div><h2>Calibrar el comandament</h2><p id="wizt"></p><p id="wizn"></p><button id="wizs">Saltar</button> <button id="wizc">Cancel·lar</button></div></div>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/boot.js"></script>
 </body>
 </html>

@@ -158,7 +158,7 @@ export class Terrain {
   }
   // ensenya les rajoles del darrere mentre es dibuixa el mirall
   swap(on) { for (const t of this.back) t.mesh.visible = on; for (const t of this.shown) t.mesh.visible = !on || this.rear.intersectsSphere(S.set(P.copy(t.mesh.position).setY(P.y + (t.lo + t.hi) / 2), t.rad + 300)); }
-  dist(t) { const dx = Math.max(0, Math.abs(t.cx - this.cam[0]) - t.rad * 0.71), dz = Math.max(0, Math.abs(t.cz - this.cam[2]) - t.rad * 0.71), dy = Math.max(0, this.cam[1] - t.hi); return Math.hypot(dx, dy, dz); }
+  dist(t) { const dx = Math.max(0, Math.abs(t.cx - this.cam[0]) - t.rad * 0.71), dz = Math.max(0, Math.abs(t.cz - this.cam[2]) - t.rad * 0.71), dy = Math.max(0, this.cam[1] - t.hi); return Math.sqrt(dx * dx + dy * dy + dz * dz); }
   visit(t, fr, out) {
     t.used = this.frame; const d = this.dist(t); t.d = d;
     if (t.state === 0) this.request(t, d / t.rad - (6 - t.z) * 0); else if (t.state === 1) t.prio = d / t.rad;
